@@ -423,5 +423,14 @@ window.IDIOMA.texts = {
   "¿Dónde estás?": "On estàs?",
   "¿SUMA 10 o TuiN?": "SUMA 10 o TuiN?",
   "← Volver a Metropolista": "← Tornar a Metropolista",
-  "⇅ Intercambiar": "⇅ Intercanviar"
+  "⇅ Intercambiar": "⇅ Intercanviar",
+  "Borrar {}": "Esborrar {}",
+  "Dictado por voz:": "Dictat per veu:",
+  "Dictar {}": "Dictar {}",
+  "El dictado no funciona ahora. Puedes escribirlo.": "El dictat no funciona ara. Pots escriure-ho.",
+  "No se encuentra ningún micrófono.": "No es troba cap micròfon.",
+  "No se ha oído nada. Prueba otra vez.": "No s’ha sentit res. Prova una altra vegada.",
+  "Sin permiso para el micrófono. Puedes escribirlo.": "Sense permís per al micròfon. Pots escriure-ho.",
+  "Te escucho…": "T’escolte…",
+  "solo si pulsas el micrófono de origen o destino, tu navegador convierte lo que dices en texto. En Chrome, para hacerlo, el audio va a Google. Metropolista no recibe ni guarda la grabación, solo el texto.": "només si prems el micròfon d’origen o destinació, el teu navegador convertix el que dius en text. En Chrome, per a fer-ho, l’àudio va a Google. Metropolista no rep ni guarda la gravació, només el text."
 };

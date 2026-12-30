@@ -245,3 +245,9 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .maps{display:inline-block;padding:8px 0;margin:-8px 0;color:var(--more);font-weight:600;white-space:nowrap}.now .maps{padding:10px 0;margin:-4px 0 4px}.path .maps{position:relative;z-index:1;padding:4px 4px 12px;margin:-6px 0 0;font-size:.875rem}
 .tripAccess{margin:8px 0}.tripAccess .muted{margin-top:6px}
 .mapsBox small{display:block;margin-top:2px;color:var(--muted);font-size:.8125rem}.path .mapsBox small{padding:0 4px 12px;margin-top:-8px}
+.speakable{position:relative}.speakable input{padding-right:52px}.speakable input::-webkit-search-cancel-button{display:none}
+.speakable button{position:absolute;right:0;top:0;width:48px;height:100%;padding:0;border:0;background:none;display:grid;place-items:center;color:var(--more)}.speakable .wipe{color:var(--muted)}
+.speakable svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.speakable input:placeholder-shown~.wipe,.speakable:not(.listening) input:not(:placeholder-shown)~.mic,.speakable.listening .wipe{display:none}
+.listening input{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.listening .mic{color:var(--accent);animation:hear 1.2s ease-in-out infinite}
+@keyframes hear{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.listening .mic{animation:none}}
