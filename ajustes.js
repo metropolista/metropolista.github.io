@@ -21,7 +21,7 @@ const BLOCKED = tr`El navegador no deja usar la ubicación. Permítela para esta
 const options = () => [
   {
     title: tr`Lengua`,
-    values: [['ca', 'Val', 'Valencià'], ['es', 'Esp', 'Español'], ['en', 'Eng', 'English']],
+    values: [['ca', 'Val', 'Valencià'], ['es', 'Cast', 'Castellano'], ['en', 'Eng', 'English']],
     current: lang,
     pick: (id) => { save('idioma', id); location.reload(); },
   },
