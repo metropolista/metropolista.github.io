@@ -12,6 +12,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
 - Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.
 - Mapa de "Cerca de mí" (`near.js`): teselas de OpenFreeMap con MapLibre GL, incluido en `vendor/maplibre/` y cargado solo al abrir el mapa.
+- Letra del nombre: Righteous, incluida en `vendor/righteous/` con su licencia (SIL OFL). Solo se usa en la cabecera y la portada.
 - Claves y datos personales (`scripts/revisar.py`): se buscan antes de cada push (`git config core.hooksPath .githooks`), otra vez en GitHub y antes de publicar los horarios de cada noche. Si aparece algo, no se sube.
 
 Las favoritas se guardan solo en cada dispositivo. Para probarla: `python3 -m http.server` y abrir `http://localhost:8000`.

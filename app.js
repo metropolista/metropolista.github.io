@@ -767,7 +767,7 @@ const refresh = () => (view === 'trip' ? Promise.all([renderUsual(), chosenTime(
 /* Versión de la app: se compara cada archivo en uso con el publicado */
 const running = new Map(); // archivo: su versión (ETag) al abrir la app
 const appFiles = () => [location.href.split('#')[0], ...new Set([
-  ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin) && /\.(js|css)(\?|$)/.test(n)),
+  ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin) && /\.(js|css|woff2)(\?|$)/.test(n)),
   ...['metro', 'bus'].map((k) => new URL(`horarios/${k}/dias.json`, location.href).href),
 ])];
 const versionOf = async (file, cache) => {
