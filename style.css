@@ -243,3 +243,5 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .myPlaces li button{justify-content:flex-start;gap:12px;padding:8px 2px}.placeText{min-width:0}.placeText>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prefs .choice{flex:none}
 .maps{display:inline-block;padding:8px 0;margin:-8px 0;color:var(--more);font-weight:600;white-space:nowrap}.now .maps{padding:10px 0;margin:-4px 0 4px}.path .maps{position:relative;z-index:1;padding:4px 4px 12px;margin:-6px 0 0;font-size:.875rem}
+.tripAccess{margin:8px 0}.tripAccess .muted{margin-top:6px}
+.mapsBox small{display:block;margin-top:2px;color:var(--muted);font-size:.8125rem}.path .mapsBox small{padding:0 4px 12px;margin-top:-8px}

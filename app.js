@@ -7,7 +7,7 @@ import { placeSearch, toPlace, whereAmI } from './places.js';
 import { createNear } from './near.js';
 import { buildNodes, createFollow } from './follow.js';
 import { alertsFor, when as alertWhen } from './alerts.js';
-import { createAccess } from './access.js';
+import { checkTrips, createAccess } from './access.js';
 import { openOrder } from './order.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
@@ -24,7 +24,7 @@ const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
 const TRIP_KEY = 'viaje-v1';
 const LAST_KEY = 'seccion-v1';
-const MODES = ['both', 'metro', 'bus'];
+const MODES = ['both', 'metro', 'bus', 'access'];
 const USUALS_KEY = 'habituales-v1';
 const USUAL_KEY = 'habitual-v1'; // cuando se llamaban habituales y solo se podía guardar uno
 const $ = (s) => document.querySelector(s);
@@ -549,6 +549,7 @@ function chosenTime() {
 }
 /** Viajes para otro día u otra hora, solo con el horario previsto. */
 async function planLater(from, to, { arrive, date, minute }, mode) {
+  if (mode === 'access') mode = 'metro';
   const nets = mode === 'both' ? ['metro', 'bus'] : [mode];
   let base = { date, minute };
   let by = null;
@@ -599,12 +600,12 @@ function rideEnd(l, side) {
   const name = norm(l[`${side}Name`]);
   return stops.find((s) => s.kind === l.mode && s.id === String(id)) ?? (name ? stops.find((s) => s.kind === l.mode && norm(s.name) === name) : null);
 }
-function step(l, target0, i, legs, origin) {
+function step(l, target0, i, legs, origin, access) {
   if (l.mode === 'walk') {
     const target = l.toName || (l.to ? stationName(l.to) : target0.name);
     const where = /transit link|street/i.test(target) ? tr`la parada` : target;
     const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
-    return el('li', '', tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(a, z, where) : null);
+    return el('li', '', tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(a, z, where, access) : null);
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
@@ -663,14 +664,14 @@ function planCard(p, target = trip.to, origin = trip.from) {
   if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
   return el('article', 'card',
     el('div', 'top', el('h2', 'leaves', ...leaving(p)), el('div', 'when', later ? tr`Llegas ${hhmm(p.base + p.arrive)}` : p.confirmed ? tr`Llegas ~${clock(p.arrive)}` : tr`~${p.arrive} min o más`)),
-    chain, el('ol', 'steps', ...p.legs.map((l, i) => step(l, target, i, p.legs, origin))),
+    chain, el('ol', 'steps', ...p.legs.map((l, i) => step(l, target, i, p.legs, origin, p.access))),
     !later && p.confirmed && rides.every((l) => l.time) ? btn(tr`Iniciar trayecto`, (e) => startTrip(e.target, p, origin, target), 'go') : null);
 }
 async function startTrip(b, p, from, to) {
   b.disabled = true;
   try {
     const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
-    follow.start(buildNodes(p, from, to, rides), to.name);
+    follow.start(buildNodes(p, from, to, rides), to.name, p.access);
   } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
 }
@@ -682,6 +683,7 @@ function renderTrip() {
 /** Viajes para salir ahora: { plans, failed: redes que no han respondido }. */
 /** Una red que tarda no hace esperar a las demás: `onPart` recibe lo que ya hay cada vez que responde una. */
 async function findPlans(from, to, mode, onPart) {
+  if (mode === 'access') mode = 'metro';
   const hasPlace = [from, to].every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const place = (plan) => (hasPlace ? plan() : Promise.reject(new Error('Sin coordenadas')));
   const got = [[], [], []];
@@ -703,6 +705,28 @@ function soonPlans(from, to, mode) {
     setTimeout(() => { late = true; if (part) ok(part); }, 4000);
     findPlans(from, to, mode, (plans) => { if (plans.some((p) => p.confirmed)) { part = plans; if (late) ok(part); } }).then((r) => ok(r.plans), no);
   });
+}
+/** Con «Metro accesible», cada viaje dice si hay plataforma y si algún ascensor está averiado. */
+async function drawPlans(plans, to, from, overTitle) {
+  const draw = (list, card) => $('#plans').replaceChildren(...list.flatMap((p, i) => [...(p.over && !list[i - 1]?.over ? [el('h2', 'over', overTitle)] : []), card(p)]));
+  const plain = (p) => planCard(p, to, from);
+  if (trip.mode !== 'access' || !plans.length) { draw(plans, plain); return ''; }
+  const run = planRun;
+  const got = await checkTrips(plans).catch(() => null);
+  if (run !== planRun) return '';
+  if (!got) { draw(plans, plain); return tr`No se han podido comprobar los datos de accesibilidad.`; }
+  const names = (ids) => ids.map((id) => find('metro', id)?.name ?? id).join(', ');
+  draw(got.plans, (p) => {
+    p.access = true; // las rutas a pie van al ascensor, también con el trayecto en marcha
+    const card = plain(p);
+    const { broken, ramp } = got.notes.get(p);
+    const box = el('div', 'tripAccess');
+    if (broken.length) { const n = el('div', 'notice'); n.innerHTML = WARN; n.append(el('span', '', tr`Ascensor averiado: ${names(broken)}`)); box.append(n); }
+    box.append(el('div', 'muted', ramp.length ? tr`Sin plataforma: ${names(ramp)}. Pide la rampa en el 961 924 166.` : tr`Con plataforma o andén de tranvía en todas las estaciones.`));
+    card.querySelector('.steps').before(box);
+    return card;
+  });
+  return [got.known ? '' : tr`No se ha podido comprobar si hay ascensores averiados.`, tr`Según datos de Metrovalencia. Sin buses: la EMT no publica qué paradas son accesibles.`].filter(Boolean).join(' ');
 }
 async function calculate() {
   usualToggle();
@@ -726,23 +750,26 @@ async function calculate() {
     let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? tr`Esa hora ya ha pasado.` : '';
     if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
     if (run !== planRun) return;
-    $('#plans').replaceChildren(...found.flatMap((p, i) => [...(p.over && !found[i - 1]?.over ? [el('h2', 'over', tr`Llegan después de las ${at}`)] : []), planCard(p, to, from)]));
-    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date)].filter(Boolean).join(' ');
+    const about = await drawPlans(found, to, from, tr`Llegan después de las ${at}`);
+    if (run !== planRun) return;
+    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date), about].filter(Boolean).join(' ');
     return;
   }
   const fresh = !$('#plans').children.length; // al refrescar se deja lo de antes hasta tenerlo todo
   const { plans, failed } = await findPlans(from, to, mode, (part) => {
-    if (run !== planRun || !fresh) return;
+    if (run !== planRun || !fresh || mode === 'access') return;
     $('#plans').replaceChildren(...part.map((p) => planCard(p, to, from)));
     status.textContent = tr`Buscando más opciones…`;
   });
   if (run !== planRun) return;
-  $('#plans').replaceChildren(...plans.map((p) => planCard(p, to, from)));
+  const about = await drawPlans(plans, to, from);
+  if (run !== planRun) return;
   const onFoot = hasPlace ? walkMinutes(metres(from, to)) : Infinity;
   status.textContent = [
-    plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode} ahora mismo. Prueba con Metro y bus.`,
+    plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode === 'access' ? 'metro' : mode} ahora mismo. Prueba con Metro y bus.`,
     mode !== 'bus' && nightNote(valenciaNow().date),
     onFoot <= 30 ? tr`Andando son unos ${onFoot} min.` : '',
+    about,
     failed.length ? tr`No se han podido consultar las combinaciones de ${failed.join(tr` ni de `)}.` : '',
   ].filter(Boolean).join(' ');
 }

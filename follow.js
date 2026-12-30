@@ -1,6 +1,7 @@
 // Seguimiento de un trayecto en marcha. Todo lo que necesita se guarda al empezar, así que funciona sin internet.
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
 import { metres } from './planner.js';
+import { loadDoors } from './access.js';
 import { walkLink } from './maps.js';
 import { tr } from './i18n.js';
 
@@ -109,6 +110,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   const box = $('#follow');
   try { trip = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin trayecto guardado */ }
   if (trip && Date.now() > trip.nodes.at(-1).arr + 120 * MIN) { trip = null; forget(); }
+  if (trip?.access) loadDoors().then(() => draw(), () => {});
   function forget() { try { localStorage.removeItem(KEY); } catch { /* almacenamiento bloqueado */ } }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(trip)); } catch { /* sigue en memoria */ } };
   const hour = (ms) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
@@ -168,7 +170,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   /** Enlace a Maps del tramo a pie que empieza en el punto `j`. El primero y el que se está andando salen de donde esté la persona. */
   function mapsLink(j, now) {
     const [a, c] = [trip.nodes[j], trip.nodes[j + 1]].map((n) => { const [kind, id] = n.key.split(':'); return { ...n, kind, id }; });
-    return walkLink(j && !now ? a : null, c, c.name);
+    return walkLink(j && !now ? a : null, c, c.name, trip.access, a);
   }
   /** Lo que hay que hacer ahora. */
   function headline(p, est, now, sure) {
@@ -250,9 +252,9 @@ export function createFollow({ $, el, btn, badge, onChange }) {
 
   return {
     active: () => trip && { to: trip.to },
-    start(nodes, to) {
+    start(nodes, to, access = false) {
       halt();
-      trip = { nodes, to, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };
+      trip = { nodes, to, access, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };
       fix = null;
       warned = -1;
       all = false;

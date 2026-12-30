@@ -2,6 +2,7 @@
 // Los datos salen de scripts/accesos.py. Lo que no consta se dice: nunca se supone que algo es accesible.
 import { LIVE_API } from './sources.js';
 import { json } from './timetable.js';
+import { metres } from './planner.js';
 import { tr } from './i18n.js';
 import { closeOutside } from './dialog.js';
 import { mapStyle } from './near.js';
@@ -31,12 +32,56 @@ function faultText(text) {
 
 export const shown = () => { try { return localStorage.getItem('accesibilidad') !== 'no'; } catch { return true; } };
 
-/** Ascensores averiados ahora en una estación; null si no se ha podido saber. */
-async function brokenLifts(id) {
+/** Averías de ascensor de toda la red; null si no se ha podido saber. */
+async function allBroken() {
   try {
     const { lifts } = await (await fetch(`${LIVE_API}/api/avisos`, { signal: AbortSignal.timeout(12000) })).json();
-    return Array.isArray(lifts) ? lifts.filter((x) => x.id === id).map((x) => faultText(x.text)) : null;
+    return Array.isArray(lifts) ? lifts : null;
   } catch { return null; }
+}
+async function brokenLifts(id) {
+  const lifts = await allBroken();
+  return lifts && lifts.filter((x) => x.id === id).map((x) => faultText(x.text));
+}
+
+/**
+ * Para «Metro accesible»: qué se sabe de las estaciones donde se sube, se baja o se cambia.
+ * No descarta viajes ni los da por accesibles: dice lo que hay y pone al final los que tienen un ascensor averiado.
+ */
+export async function checkTrips(plans) {
+  const { all, lifts } = await loadDoors();
+  const ends = (p) => [...new Set(p.legs.filter((l) => l.mode === 'metro').flatMap((l) => [l.fromId ?? l.from, l.toId ?? l.to]))];
+  const notes = new Map(plans.map((p) => [p, {
+    broken: ends(p).filter((id) => lifts?.some((x) => x.id === id && /ascensor/i.test(x.text))),
+    ramp: ends(p).filter((id) => !['yes', 'tram'].includes(all[id]?.platform)),
+  }]));
+  return { notes, known: !!lifts, plans: [...plans].sort((a, b) => !!a.over - !!b.over || (notes.get(a).broken.length > 0) - (notes.get(b).broken.length > 0)) };
+}
+
+let table = null; // lo último leído: { all, lifts }
+/** Deja a mano los accesos y las averías, para `doorOf`. */
+export async function loadDoors() {
+  const [all, lifts] = await Promise.all([json('accesos.json'), allBroken()]);
+  table = { all, lifts };
+  return table;
+}
+/**
+ * Por dónde entrar o salir de una estación con «Metro accesible», viniendo de `near` o yendo hacia allí: { lat, lon, note }.
+ * El ascensor antes que otro acceso adaptado, y el situado con seguridad antes que el dudoso. Si no consta, la propia estación, y se dice.
+ * null si no es una estación de metro o si no hay nada que decir.
+ */
+export function doorOf(s, near) {
+  if (s?.kind !== 'metro' || !Number.isFinite(s.lat)) return null;
+  const station = { lat: s.lat, lon: s.lon };
+  const data = table?.all[s.id];
+  const broken = table?.lifts?.some((x) => x.id === s.id && /ascensor/i.test(x.text)) ? ` ${tr`Hay un ascensor averiado en esta estación.`}` : '';
+  const from = Number.isFinite(near?.lat) ? near : station;
+  for (const [kind, note] of [['lift', tr`Ascensor de ${s.name}.`], ['ramp', tr`Acceso adaptado de ${s.name}.`], ['maybe', tr`Ascensor de ${s.name}, sitio sin confirmar.`]]) {
+    const [best] = (data?.doors ?? []).filter((d) => d[2] === kind).map(([lat, lon]) => ({ lat, lon })).sort((a, b) => metres(from, a) - metres(from, b));
+    if (best) return { ...best, note: note + broken };
+  }
+  if (data?.platform === 'tram') return broken ? { ...station, note: broken.trim() } : null;
+  return { ...station, note: tr`No consta dónde está el acceso adaptado de ${s.name}: la ruta va a la estación.` + broken };
 }
 
 function onTrain(platform) {
