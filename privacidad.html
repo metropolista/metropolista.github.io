@@ -35,8 +35,10 @@
 
   <h2>El conector para apps de IA</h2>
   <ul>
-    <li>Solo consulta horarios y trayectos. No puede leer tus conversaciones ni tus archivos, ni cambiar nada en tu cuenta.</li>
+    <li>Solo consulta horarios y trayectos y prepara enlaces. No puede leer tus conversaciones ni tus archivos, ni ver o cambiar lo que tienes guardado en la app.</li>
     <li>Recibe lo que la IA le pasa en cada pregunta, como el origen y el destino. Para situar una dirección, un lugar o unas coordenadas pregunta a CartoCiudad y, si es un lugar, también a Photon. Metropolista no guarda esas consultas.</li>
+    <li>Si le pides guardar lugares, trayectos o paradas, las direcciones pasan por tu app de IA y por el conector, que las busca y te devuelve un enlace. Lo que has pedido va dentro del enlace, en una parte que el navegador no envía a ningún servidor. Se guarda solo en tu móvil, cuando lo abres y tocas «Guardar».</li>
+    <li>Ese enlace lleva tus direcciones: quien lo tenga puede verlas. No lo compartas, y ten en cuenta que se queda en la conversación con tu app de IA y puede quedar en el historial del navegador.</li>
     <li>Para evitar abusos hay un límite de consultas por minuto. Para contarlas se recuerda la dirección IP que llama durante un minuto, solo en memoria.</li>
   </ul>
   <p>El código es público: <a href="https://github.com/metropolista/metropolista.github.io">github.com/metropolista/metropolista.github.io</a>. Si tienes dudas, puedes <a href="https://github.com/metropolista/metropolista.github.io/issues">escribir ahí</a>.</p>

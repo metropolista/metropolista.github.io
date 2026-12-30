@@ -18,6 +18,8 @@ import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
 import { tr, lang } from './i18n.js';
 import { openSettings, setTheme } from './ajustes.js';
+import { readLink } from './enlace.js';
+import { openImport } from './guardar.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
 const FAV_KEY = 'favoritas-v1';
@@ -331,6 +333,38 @@ function setup(what) {
   if (!stops.length) return;
   openSetup({ stops, favs, describe, ...what, onSave: (list) => { favs = list; removed = null; saveFavs(); if (view === 'home') redraw(); else location.hash = '#/'; } });
 }
+/** Lo que trae un enlace del conector: se enseña y solo se guarda si se confirma. */
+function importLink(hash) {
+  openImport({
+    data: readLink(hash), stops, favs, getUsuals: () => usuals, describe,
+    onSave: ({ trips, stops: added, places, commit, undo }) => {
+      const before = { favs, usuals };
+      commit(); // los lugares; si uno cambia de dirección, cambia también en los trayectos
+      const apply = (newFavs, newUsuals) => {
+        favs = newFavs; usuals = newUsuals; removed = null; ranked = null;
+        saveFavs();
+        store(USUALS_KEY, usuals);
+      };
+      apply([...favs, ...added], [...usuals, ...trips]);
+      const to = trips.length || places ? '#/ir' : '#/';
+      if (trips.length) { delete trip.from; delete trip.to; saveTrip(); } // para que se vean los favoritos y no el último viaje
+      const go = () => { if (location.hash === to) route(); else location.hash = to; };
+      go();
+      const note = $('#savedNote');
+      const hide = () => { clearTimeout(savedTimer); note.hidden = true; };
+      const what = [
+        places && (places === 1 ? tr`1 lugar` : tr`${places} lugares`),
+        trips.length && (trips.length === 1 ? tr`1 trayecto` : tr`${trips.length} trayectos`),
+        added.length && (added.length === 1 ? tr`1 parada` : tr`${added.length} paradas`),
+      ].filter(Boolean).join(', ');
+      note.replaceChildren(el('span', '', tr`Guardado: ${what}`), btn(tr`Deshacer`, () => { hide(); undo(); apply(before.favs, before.usuals); go(); }));
+      note.hidden = false;
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(hide, 10000);
+    },
+  });
+}
+let savedTimer = 0;
 let removed = null; // última favorita quitada, para poder deshacer
 function goTrip(end, s) {
   trip[end] = s;
@@ -826,6 +860,11 @@ function route() {
     const proposed = codes.map((c) => stops.find((s) => key(s) === c)).filter(Boolean).slice(0, 30);
     history.replaceState(null, '', '#/');
     if (proposed.length) setTimeout(() => setup({ proposed }));
+  }
+  if (page === 'guardar' && stops.length) {
+    const link = location.hash;
+    history.replaceState(null, '', '#/'); // las direcciones no se quedan a la vista
+    setTimeout(() => importLink(link));
   }
   view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'tarjetas' ? 'cards' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
   for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan', 'cards']) $(`#${v}`).hidden = v !== view;

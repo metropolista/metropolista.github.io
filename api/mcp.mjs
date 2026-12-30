@@ -1,19 +1,20 @@
-// Conector MCP: permite preguntar a Metropolista desde Claude y otras apps de IA. Solo lectura y sin datos personales.
+// Conector MCP: permite preguntar a Metropolista desde Claude y otras apps de IA. Solo lectura: no guarda nada, tampoco lo que prepara para guardar en la app.
 // Atiende la revisión 2026-07-28 (sin sesión) y las anteriores, que empiezan con `initialize`.
 import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightNote, dayName, dayDiff, hhmm } from '../timetable.js';
 import { fetchMetroLive } from '../sources.js';
 import { planCombined } from '../combine.js';
 import { metres, walkMinutes } from '../planner.js';
+import { writeLink } from '../enlace.js';
 import { addressAt, findAddress, searchPlaces } from '../places.js';
 
 const APP = 'https://metropolista.github.io/';
 setBase(APP);
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.1.0' };
+const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.2.0' };
 const INSTRUCTIONS = 'Metro y tranvía de Metrovalencia y autobuses de la EMT de València: salidas (el metro, con retrasos en directo; el bus, según horario, con el directo en la app) y trayectos que combinan metro y bus. '
   + 'Las horas son de València. Si la persona da una dirección, pásala tal como la ha escrito, con calle y número ("Calle Colón 27"): Metropolista busca el punto. No estimes nunca coordenadas; pásalas solo si vienen de la ubicación de la persona o de esta misma herramienta. Di siempre a qué dirección lleva el trayecto. '
-  + 'Responde breve y termina siempre con el enlace de Metropolista que devuelve la herramienta, en Markdown, para abrir la app con la consulta ya puesta. Para ayudar a elegir paradas favoritas, pregunta por casa, trabajo u otros sitios habituales, usa buscar_parada con cada uno, propone pocas (primero metro, luego bus) y da el enlace de favoritas solo con las elegidas. No es un servicio oficial.';
+  + 'Responde breve y termina siempre con el enlace de Metropolista que devuelve la herramienta, en Markdown, para abrir la app con la consulta ya puesta. Para ayudar a elegir paradas favoritas, pregunta por casa, trabajo u otros sitios habituales, usa buscar_parada con cada uno y propone pocas (primero metro, luego bus). Para guardar en la app lugares (casa, trabajo), trayectos o paradas favoritas usa guardar_favoritos, con todo en una sola llamada. Tú no puedes guardarlo: la persona abre el enlace en el móvil y toca Guardar. No es un servicio oficial.';
 
 const PLACE = 'Nombre de estación o parada ("Xàtiva"), número de parada de bus ("2221"), código devuelto por buscar_parada ("metro:71") o dirección con calle y número, y municipio si no es València ("Calle Colón 27"). Coordenadas ("39.4702,-0.3768,Mi ubicación") solo si son la ubicación real de la persona o las ha devuelto esta herramienta: no las estimes.';
 const DATE = { type: 'string', description: 'Día AAAA-MM-DD en València. Por defecto, hoy.' };
@@ -57,6 +58,34 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'guardar_favoritos', title: 'Preparar favoritos', annotations: readOnly,
+    description: 'Prepara un solo enlace para guardar en la app Metropolista lugares con nombre (casa, trabajo), trayectos favoritos y paradas favoritas. No guarda nada: la persona abre el enlace, revisa la lista y toca Guardar; se añade a lo que ya tiene. Úsala solo con lo que la persona haya pedido guardar.',
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        lugares: {
+          type: 'array', maxItems: 5, description: 'Sitios con nombre para «Mis lugares». La app guarda cinco como máximo.',
+          items: {
+            type: 'object', required: ['nombre', 'direccion'], additionalProperties: false,
+            properties: { nombre: { type: 'string', maxLength: 24, description: 'Nombre corto: "Casa", "Trabajo", "Gimnasio".' }, direccion: { type: 'string', maxLength: 120, description: PLACE } },
+          },
+        },
+        trayectos: {
+          type: 'array', maxItems: 10, description: 'Trayectos favoritos. Cada uno vale para la ida y la vuelta: no lo repitas al revés.',
+          items: {
+            type: 'object', required: ['origen', 'destino'], additionalProperties: false,
+            properties: {
+              origen: { type: 'string', maxLength: 120, description: `Nombre de uno de los lugares de esta misma llamada ("Casa"), o bien: ${PLACE}` },
+              destino: { type: 'string', maxLength: 120, description: 'Igual que origen.' },
+              medio: { type: 'string', enum: [...Object.keys(NETS), 'metro_accesible'], description: 'Por defecto, metro_y_bus.' },
+            },
+          },
+        },
+        paradas: { type: 'array', maxItems: 20, description: 'Paradas favoritas: código de buscar_parada ("metro:71"), nombre de estación o número de parada de bus.', items: { type: 'string', maxLength: 120 } },
+      },
+    },
+  },
 ];
 
 /** Error que la IA puede leer y corregir. */
@@ -96,7 +125,7 @@ async function locate(text) {
   if (got?.place) {
     const { want: { label: extra }, place } = got;
     const off = at ? metres(at, place) : 0;
-    return { ...place, lines: [], name: extra ? `${extra.slice(0, 40)}, ${place.name}` : place.name, where: `${extra ? `${place.name}, ` : ''}${place.detail}${off > 50 ? `; corregido: las coordenadas recibidas estaban a ${Math.round(off / 10) * 10} m` : ''}` };
+    return { ...place, lines: [], address: `${place.name}, ${place.detail}`, name: extra ? `${extra.slice(0, 40)}, ${place.name}` : place.name, where: `${extra ? `${place.name}, ` : ''}${place.detail}${off > 50 ? `; corregido: las coordenadas recibidas estaban a ${Math.round(off / 10) * 10} m` : ''}` };
   }
   if (got) {
     const asked = `${got.want.text}`;
@@ -104,7 +133,7 @@ async function locate(text) {
   }
   if (!at) return null;
   const near = await addressAt(at).catch(() => null);
-  return { ...at, where: near ? `punto junto a ${near}` : 'punto sin comprobar' };
+  return { ...at, address: near && `${at.name === 'Punto elegido' ? 'Punto' : at.name}, junto a ${near}`, where: near ? `punto junto a ${near}` : 'punto sin comprobar' };
 }
 /** Parada, dirección o lugar escrito por la persona. */
 async function findEnd(stops, text) {
@@ -262,28 +291,110 @@ const run = {
       ...(!today || leave || arrive ? ['El enlace abre el mismo trayecto, pero calculado para salir en ese momento.'] : []),
     ].join('\n');
   },
-};
 
-function check(tool, args) {
-  if (args == null || typeof args !== 'object' || Array.isArray(args)) throw new Hint('Faltan los datos de la consulta.');
-  const { properties, required } = tool.inputSchema;
-  for (const k of required) if (args[k] == null || !String(args[k]).trim()) throw new Hint(`Falta "${k}".`);
-  const out = {};
-  for (const [k, v] of Object.entries(args)) {
-    const p = Object.hasOwn(properties, k) ? properties[k] : null;
-    if (!p) throw new Hint(`No existe el dato "${k}".`);
-    if (v == null || v === '') continue;
-    if (typeof v !== 'string' || v.length > (p.maxLength ?? 20)) throw new Hint(`"${k}" no es válido.`);
-    if (p.enum && !p.enum.includes(v)) throw new Hint(`"${k}" debe ser uno de: ${p.enum.join(', ')}.`);
-    out[k] = v;
+  async guardar_favoritos({ lugares = [], trayectos = [], paradas = [] }) {
+    if (!lugares.length && !trayectos.length && !paradas.length) throw new Hint('Indica al menos un lugar, un trayecto o una parada.');
+    const stops = await allStops();
+    const problems = [];
+    const attempt = async (what, fn) => {
+      try { return await fn(); } catch (e) {
+        if (!(e instanceof Hint)) throw e;
+        problems.push(`${what}: ${e.message}`);
+        return null;
+      }
+    };
+    /** Sitio con su dirección escrita, que es lo que la persona comprueba al guardar. */
+    const spot = (at, name) => {
+      const detail = at.kind === 'place' ? at.address ?? (at.where ? null : `Paradas de ${at.name}`) : `${at.kind === 'metro' ? 'Estación' : `Parada de bus ${at.id},`} ${at.name}`;
+      if (!detail) throw new Hint('No se ha podido comprobar qué dirección hay en ese punto. Repite con la calle y el número.');
+      return { kind: 'place', id: `${at.lat.toFixed(6)},${at.lon.toFixed(6)}`, lat: at.lat, lon: at.lon, name, detail, note: at.where?.match(/corregido: .*/)?.[0] };
+    };
+    const seen = new Map(); // la misma dirección se busca una sola vez
+    const look = (text) => {
+      if (!seen.has(norm(text))) seen.set(norm(text), findEnd(stops, text));
+      return seen.get(norm(text));
+    };
+    const names = lugares.map((l) => norm(l.nombre));
+    const places = (await Promise.all(lugares.map(({ nombre, direccion }, i) => attempt(`Lugar "${nombre}"`, async () => {
+      if (names.indexOf(names[i]) !== i) throw new Hint('Hay dos lugares con ese nombre. Usa uno distinto para cada uno.');
+      return { ...spot(await look(direccion), nombre.trim()), save: true };
+    }))));
+    places.forEach((p, i) => {
+      const twin = p && places.slice(0, i).find((x) => x?.id === p.id);
+      if (twin) problems.push(`"${twin.name}" y "${p.name}" están en la misma dirección. Deja solo uno.`);
+    });
+    const extra = [];
+    const end = async (text) => {
+      const i = names.findIndex((n) => n === norm(text) || n === norm(text).replace(/^(mi|my|el|la|l) /, ''));
+      if (i >= 0) return places[i]; // null si su dirección ha fallado: ya se ha dicho
+      if (OWN.test(norm(text))) throw new Hint(`Falta la dirección de "${text}". Pregúntasela a la persona e inclúyela en lugares, aunque ya la tenga guardada: Metropolista no puede ver lo que hay en su móvil.`);
+      const at = await look(text);
+      if (at.kind !== 'place') return at;
+      const same = [...places, ...extra].find((p) => p?.id === `${at.lat.toFixed(6)},${at.lon.toFixed(6)}`);
+      if (same) return same;
+      const p = spot(at, at.name);
+      extra.push(p);
+      return p;
+    };
+    const trips = [];
+    for (const t of trayectos) {
+      await attempt(`Trayecto de "${t.origen}" a "${t.destino}"`, async () => {
+        const [from, to] = [await end(t.origen), await end(t.destino)];
+        if (!from || !to) return;
+        if (code(from) === code(to)) throw new Hint('El origen y el destino son el mismo sitio.');
+        const way = (x) => [code(x.from), code(x.to)].sort().join();
+        const now = { from, to, mode: t.medio === 'metro_accesible' ? 'access' : LINK_MODE[t.medio ?? 'metro_y_bus'] };
+        if (!trips.some((x) => way(x) === way(now))) trips.push(now);
+      });
+    }
+    const favs = [];
+    for (const text of paradas) {
+      const s = await attempt(`Parada "${text}"`, () => resolve(stops, text, { place: false }));
+      if (s && !favs.some((f) => code(f) === code(s))) favs.push(s);
+    }
+    if (problems.length) throw new Hint(`Todavía no hay enlace. Hay que resolver esto y repetir la llamada con todo:\n${problems.join('\n')}`);
+    const called = (s) => (s.kind === 'place' ? (s.save ? s.name : `${s.name} (${s.detail})`) : label(s));
+    const modes = { both: 'metro y bus', metro: 'solo metro', bus: 'solo bus', access: 'metro accesible' };
+    return [
+      'Preparado, aún sin guardar:',
+      ...places.map((p) => `- Lugar ${p.name}: ${p.detail}${p.note ? ` (${p.note})` : ''}`),
+      ...trips.map((t) => `- Trayecto de ${called(t.from)} a ${called(t.to)}, ${modes[t.mode]}, ida y vuelta`),
+      ...favs.map((s) => `- Parada ${label(s)}`),
+      `Enlace: ${APP}${writeLink({ places: [...places, ...extra], trips, stops: favs })}`,
+      'Di a la persona a qué dirección lleva cada lugar y dale el enlace en Markdown, copiado tal cual: si cambia un solo carácter, la app lo rechaza. Tiene que abrirlo en el móvil y tocar Guardar. Se añade a lo que ya tiene, y si ya hay un lugar con el mismo nombre, elige allí qué hacer.',
+    ].join('\n');
+  },
+};
+/** Sitios propios de cada persona: no se buscan como si fuesen el nombre de una parada. */
+const OWN = /^(mi |la |el |my |ma |meu )*(casa|trabajo|curro|oficina|home|work|office|treball|faena|gimnasio|gym|colegio|escuela|universidad)( meua)?$/;
+
+/** Valida un dato según su esquema y lo devuelve sin los vacíos. `at` dice dónde está el fallo. */
+function read(v, p, at) {
+  if (p.type === 'array') {
+    if (!Array.isArray(v)) throw new Hint(`"${at}" debe ser una lista.`);
+    if (v.length > p.maxItems) throw new Hint(`"${at}" admite ${p.maxItems} como máximo.`);
+    return v.map((x, i) => read(x, p.items, `${at}[${i + 1}]`));
   }
-  return out;
+  if (p.type === 'object') {
+    if (v == null || typeof v !== 'object' || Array.isArray(v)) throw new Hint(at ? `"${at}" no es válido.` : 'Faltan los datos de la consulta.');
+    const path = (k) => (at ? `${at}.${k}` : k);
+    for (const k of p.required ?? []) if (v[k] == null || !String(v[k]).trim()) throw new Hint(`Falta "${path(k)}".`);
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      if (!Object.hasOwn(p.properties, k)) throw new Hint(`No existe el dato "${path(k)}".`);
+      if (x != null && x !== '') out[k] = read(x, p.properties[k], path(k));
+    }
+    return out;
+  }
+  if (typeof v !== 'string' || !v.trim() || v.length > (p.maxLength ?? 20)) throw new Hint(`"${at}" no es válido.`);
+  if (p.enum && !p.enum.includes(v)) throw new Hint(`"${at}" debe ser uno de: ${p.enum.join(', ')}.`);
+  return v;
 }
 async function call({ name, arguments: args = {} }) {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
   try {
-    return { content: [{ type: 'text', text: await run[name](check(tool, args)) }], isError: false };
+    return { content: [{ type: 'text', text: await run[name](read(args, tool.inputSchema, '')) }], isError: false };
   } catch (e) {
     if (!(e instanceof Hint)) console.error(name, e);
     return { content: [{ type: 'text', text: e instanceof Hint ? e.message : 'Metropolista no ha podido consultar los horarios. Inténtalo de nuevo en un momento.' }], isError: true };

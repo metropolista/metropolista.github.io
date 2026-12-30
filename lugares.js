@@ -5,7 +5,7 @@ import { placeSearch, toPlace, whereAmI } from './places.js';
 import { tr } from './i18n.js';
 
 const KEY = 'lugares-v1';
-const MAX = 5;
+export const MAX = 5;
 const ICONS = {
   home: '<path d="M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6"/>',
   work: '<path d="M4 8h16v11H4zM9 8V5h6v3M4 13h16"/>',
@@ -24,7 +24,7 @@ const button = (text, cls, fn) => {
   b.onclick = fn;
   return b;
 };
-const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+export const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const icon = (tag) => {
   const i = el('i', 'placeIcon');
   i.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[tag] ?? ICONS.other}</svg>`;
@@ -39,6 +39,14 @@ const keep = (list) => { saved = list; try { localStorage.setItem(KEY, JSON.stri
 
 /** `fn(antes, ahora)` se llama al guardar o cambiar un lugar, para que los trayectos que lo usan lo sigan. */
 export const onPlaceChange = (fn) => { onMove = fn; };
+export const savedPlaces = () => saved;
+/** Icono según el nombre: también en español, que es como llega de un enlace. */
+const tagOf = (name) => USUAL.find(([tag, text]) => [text, { home: 'casa', work: 'trabajo' }[tag]].some((t) => plain(t) === plain(name)))?.[0];
+/** Cambia la lista entera. `moved`: [[antes, ahora]] de los que cambian de dirección, para que los trayectos los sigan. */
+export function setPlaces(list, moved = []) {
+  keep(list.map((p) => ({ ...p, tag: p.tag ?? tagOf(p.name) })).slice(0, MAX));
+  for (const [old, now] of moved) onMove(old, now);
+}
 export const savedAt = (id) => saved.find((p) => p.id === id);
 /** Lugares cuyo nombre contiene todas las palabras escritas. */
 export const matchPlaces = (text) => saved.filter((p) => plain(text).split(/\s+/).every((w) => plain(p.name).includes(w)));
@@ -69,7 +77,7 @@ function show(dialog) {
  * Con cinco guardados, en vez de uno nuevo se enseña la lista para hacer sitio.
  */
 export function openPlace({ old = null, at = null, name = '', onSave = () => {}, onRemove = null }) {
-  if (!old && saved.length >= MAX) { openFull(); return; }
+  if (!old && saved.length >= MAX) { openRoom(); return; }
   const address = (p) => (p.here ? tr`Donde estabas al guardarlo` : [p.name, p.detail].filter(Boolean).join(', '));
   let spot = old ? { ...old } : at && { ...at, detail: address(at) }; // la dirección va en `detail`
   const dialog = el('dialog', 'days placeEdit');
@@ -186,9 +194,12 @@ export function placesSection() {
   return box;
 }
 
-function openFull() {
+/** La lista, para hacer sitio. */
+export function openRoom(onClose = () => {}) {
   const dialog = el('dialog', 'days prefs');
   dialog.setAttribute('aria-label', tr`Mis lugares`);
-  dialog.append(el('p', 'noticeText', tr`Ya tienes ${MAX} lugares, el máximo. Quita o cambia uno para guardar otro.`), placesSection(), button(tr`Cerrar`, '', () => dialog.close()));
+  if (saved.length >= MAX) dialog.append(el('p', 'noticeText', tr`Ya tienes ${MAX} lugares, el máximo. Quita o cambia uno para guardar otro.`));
+  dialog.addEventListener('close', onClose);
+  dialog.append(placesSection(), button(tr`Cerrar`, '', () => dialog.close()));
   show(dialog);
 }
