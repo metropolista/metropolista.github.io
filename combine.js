@@ -162,21 +162,37 @@ export async function planByStop(place, to, stops, from) {
 /**
  * Viajes entre dos sitios con las redes indicadas. `live` aplica el retraso actual al primer trayecto.
  * Con `arriveBy` (minuto del día) busca los que salen lo más tarde posible y llegan antes de esa hora.
+ * `wanted`: para otra hora, cuántos viajes distintos buscar; con `arriveBy`, también las que llegan hasta `later` minutos tarde.
  */
-export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null } = {}) {
+export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null, wanted = 0, later = 0 } = {}) {
   const { date, minute } = now;
   const net = await prepare(nets, date, minute, stops);
   const access = only ?? net.near(from, MAX_WALK);
   const egress = net.near(to, MAX_WALK);
   const found = [];
-  if (arriveBy == null) found.push(...search(net, access, egress, minute));
+  const startOf = (p) => boards(p.rides[0]) - p.access;
+  /** Una salida tras otra desde el minuto `t`, sin saltarse ninguna, mientras `more` lo pida. */
+  const sweep = (t, more) => {
+    for (let n = 0; n < 80; n++) {
+      const got = search(net, access, egress, t);
+      if (!got.length || !more(got)) return;
+      found.push(...got);
+      t = Math.min(...got.map(startOf)) + 1;
+    }
+  };
+  if (arriveBy == null && wanted) sweep(minute, () => new Set(found.map((p) => p.arrive)).size < wanted);
+  else if (arriveBy == null) found.push(...search(net, access, egress, minute));
   else {
-    for (let t = arriveBy - 5; t >= minute && new Set(found.map((p) => boards(p.rides[0]))).size < 3; t -= 5) {
+    for (let t = arriveBy - 5; t >= minute && new Set(found.map((p) => boards(p.rides[0]))).size < (wanted || 3); t -= 5) {
       found.push(...search(net, access, egress, t).filter((p) => p.arrive <= arriveBy));
     }
   }
+  if (arriveBy != null && wanted) {
+    sweep(found.length ? Math.min(...found.map(startOf)) : minute, (got) => got.some((p) => p.arrive <= arriveBy + later));
+    for (let i = found.length; i--;) if (found[i].arrive > arriveBy + later) found.splice(i, 1);
+  }
   // Segunda pasada: qué hay si se deja salir el primero.
-  if (found.length && arriveBy == null && !only) found.push(...search(net, access, egress, Math.min(...found.map((p) => boards(p.rides[0]) - p.access)) + 1));
+  if (found.length && arriveBy == null && !only && !wanted) found.push(...search(net, access, egress, Math.min(...found.map((p) => boards(p.rides[0]) - p.access)) + 1));
 
   const name = (k) => net.byKey.get(k)?.name ?? k.split(':')[1];
   const build = async (p) => {
@@ -214,7 +230,11 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
     const kinds = new Set(rides.map((x) => x.r.net));
     return { kind: kinds.size > 1 ? 'mixed' : [...kinds][0], confirmed: true, legs, arrive: arrive - minute };
   };
-  return prune((await Promise.all(found.map(build))).filter(Boolean));
+  const plans = (await Promise.all(found.map(build))).filter(Boolean);
+  if (arriveBy == null || !wanted) return prune(plans);
+  // Una que llega tarde no quita de la lista a otra que llega a tiempo.
+  const over = (p) => minute + p.arrive > arriveBy;
+  return [...prune(plans.filter((p) => !over(p))), ...prune(plans).filter(over)];
 }
 
 /** Paradas por las que pasa un trayecto ya calculado, con su hora (ms). Si no se encuentra en el horario, solo los extremos. */

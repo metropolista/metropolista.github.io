@@ -157,6 +157,7 @@ window.IDIOMA.texts = {
   "Llegando antes de las {} de hoy": "Arribant abans de les {} de hui",
   "Llegando antes de las {} del {}": "Arribant abans de les {} de {}",
   "Llegar antes de…": "Arribar abans de…",
+  "Llegan después de las {}": "Arriben després de les {}",
   "Llegas a las {}": "Arribes a les {}",
   "Llegas {}": "Arribes {}",
   "Llegas ~{}": "Arribes ~{}",

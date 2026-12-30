@@ -533,19 +533,18 @@ async function planLater(from, to, { arrive, date, minute }, mode) {
     const today = valenciaNow();
     if (base.date === today.date) base.minute = Math.max(base.minute, today.minute);
   }
-  const leave = (p) => p.legs.find((l) => l.mode !== 'walk').dep;
-  const found = await planCombined(from, to, stops, nets, { now: base, live: false, arriveBy: by });
-  /** Añade lo que hay saliendo `skip` minutos después de la hora de partida. */
-  const from1 = async (skip) => (await planCombined(from, to, stops, nets, { now: { date: base.date, minute: base.minute + skip }, live: false }))
-    .map((p) => ({ ...p, arrive: p.arrive + skip, legs: p.legs.map((l) => (l.dep == null ? l : { ...l, dep: l.dep + skip })) }));
-  if (arrive) {
-    // Puede que el mismo tren se coja saliendo más tarde desde otra estación.
-    const starts = new Set(found.map((p) => leave(p) - (p.legs[0].mode === 'walk' ? p.legs[0].min : 0) + 1));
-    for (const s of starts) found.push(...(await from1(s)).filter((p) => base.minute + p.arrive <= by));
-  } else for (let n = 0; found.length && n < 4; n++) found.push(...await from1(Math.max(...found.map(leave)) + 1)); // y las siguientes
-  const plans = prune(found);
-  if (arrive) plans.sort((a, b) => leave(b) - leave(a) || a.arrive - b.arrive);
-  return plans.slice(0, 5).map((p) => ({ ...p, base: base.minute }));
+  const leave = (p) => p.legs.find((l) => l.mode !== 'walk').dep - (p.legs[0].mode === 'walk' ? p.legs[0].min : 0);
+  const search = async (minute) => (await planCombined(from, to, stops, nets, { now: { date: base.date, minute }, live: false, arriveBy: by, wanted: 16, later: 60 })).map((p) => ({ ...p, base: minute }));
+  let plans = await search(base.minute);
+  if (!arrive && plans.length < 5) {
+    // Con pocos viajes (de madrugada, pueblos) se mira también unas horas más tarde.
+    const more = (await search(base.minute + 360)).map((p) => ({ ...p, base: base.minute, arrive: p.arrive + 360, legs: p.legs.map((l) => (l.dep == null ? l : { ...l, dep: l.dep + 360 })) }));
+    plans = prune([...plans, ...more]);
+  }
+  if (!arrive) return plans.sort((a, b) => leave(a) - leave(b) || a.arrive - b.arrive).slice(0, 10);
+  // Primero las que llegan a tiempo, de la que sale más tarde a la que sale antes; después, la siguiente que llega tarde y otras hasta media hora después.
+  const over = plans.filter((p) => base.minute + p.arrive > by).map((p) => ({ ...p, over: true }));
+  return [...plans.filter((p) => base.minute + p.arrive <= by).sort((a, b) => leave(b) - leave(a) || a.arrive - b.arrive).slice(0, 7), ...over.sort((a, b) => a.arrive - b.arrive).filter((p, i) => !i || base.minute + p.arrive <= by + 30).slice(0, 3)];
 }
 $('#swap').onclick = () => { [trip.from, trip.to] = [trip.to, trip.from]; saveTrip(); renderTrip(); };
 
@@ -691,7 +690,7 @@ async function calculate() {
     let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? tr`Esa hora ya ha pasado.` : '';
     if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
     if (run !== planRun) return;
-    $('#plans').replaceChildren(...found.map((p) => planCard(p, to, from)));
+    $('#plans').replaceChildren(...found.flatMap((p, i) => [...(p.over && !found[i - 1]?.over ? [el('h2', 'over', tr`Llegan después de las ${at}`)] : []), planCard(p, to, from)]));
     status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date)].filter(Boolean).join(' ');
     return;
   }
