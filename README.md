@@ -10,6 +10,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Zona del billete (`zones.js`): zona de cada estación del GTFS de Metrovalencia y reglas de su web. Si falta un dato, no se muestra nada. `scripts/tarifas.py` compara a diario las reglas y tarifas oficiales con las revisadas y avisa si cambian.
 - Qué billete comprar (`tarjetas.js`, `#/tarjetas`): precios escritos a mano, vigilados por `scripts/tarifas.py`. Pasada la fecha `UNTIL` dejan de mostrarse hasta que se revisen.
 - Plano (`plano.js`, `#/plano`): dibujo propio, no el oficial. Si Metrovalencia abre una estación hay que colocarla ahí a mano; mientras tanto, no sale en el plano.
+- Qué tren coger (`chuleta.js`, `rumbos.js`, `#/tren`): letreros que sirven y que no en cada trayecto favorito, sacados de `horarios/metro/viajes-*.json`; ninguno está escrito a mano. Izquierda y derecha, como en `plano.js`.
 - Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
 - Accesibilidad (`access.js`): plataformas y averías de ascensor, de la web de Metrovalencia; sitio de ascensores y accesos, de OpenStreetMap (`scripts/accesos.py` genera `accesos.json` a diario). Lo que no consta se dice.
 - Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.

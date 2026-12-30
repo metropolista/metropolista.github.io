@@ -96,7 +96,7 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
       </select>
       <input id="whenAt" type="datetime-local" aria-label="Día y hora" hidden>
     </div>
-    <div class="helpLinks"><a class="btn" href="#/tarjetas">Qué billete comprar</a></div>
+    <div class="helpLinks"><a class="btn" href="#/tren">Qué tren coger</a><a class="btn" href="#/tarjetas">Qué billete comprar</a></div>
     <button id="usualSet" class="star" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg><span></span></button>
     <p id="tripStatus" class="muted" role="status"></p>
     <div id="plans"></div>
@@ -106,6 +106,7 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
   </section>
   <section id="plan" hidden></section>
   <section id="cards" hidden></section>
+  <section id="guide" hidden></section>
   <p id="listStatus" class="muted" role="status"></p>
   <p class="muted foot">App no oficial. Datos de Metrovalencia (FGV), el Geoportal de València y la EMT. Las salidas marcadas "En directo" incluyen retrasos; el resto son del horario previsto. Direcciones de CartoCiudad (IGN) y Photon, © colaboradores de OpenStreetMap. Consulta oficial: <a href="https://www.metrovalencia.es/es/consulta-estaciones/">web de Metrovalencia</a>. <a href="privacidad.html">Privacidad</a>.</p>
 </main>

@@ -119,7 +119,7 @@ const LABEL = { // desplazamiento, alineación y giro del nombre
   upRight: [2, -14, 'start', -45], downLeft: [4, 22, 'end', -45], downRight: [-4, 20, 'start', 45],
 };
 
-export function createPlan({ box, el, btn, badge, open }) {
+export function createPlan({ box, el, btn, badge, open, guide }) {
   let svg = null;
   let stage = null;
   let view = null; // { x, y, k }: esquina del dibujo y píxeles por unidad
@@ -288,7 +288,7 @@ export function createPlan({ box, el, btn, badge, open }) {
       stage = el('div', 'planStage');
       svg = node('svg', { 'aria-label': tr`Plano del metro y el tranvía` });
       const tools = el('div', 'planTools', btn('+', () => zoom(1.5), '', tr`Acercar`), btn('−', () => zoom(1 / 1.5), '', tr`Alejar`));
-      stage.append(svg, zone, tools);
+      stage.append(svg, zone, tools, btn(tr`Qué tren coger`, guide, 'planGuide'));
       box.replaceChildren(chips, stage);
       gestures();
       addEventListener('resize', () => { if (stage.clientWidth) tall(); });

@@ -1,6 +1,7 @@
 import { loadZones, zoneOf } from './zones.js';
 import { createPlan } from './plano.js';
 import { createCards } from './tarjetas.js';
+import { createGuide } from './chuleta.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, loadStops, valenciaSeconds } from './sources.js';
 import { openSetup } from './setup.js';
 import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './places.js';
@@ -851,8 +852,9 @@ function ongoing() {
 }
 
 /* Plano del metro */
-const plan = createPlan({ box: $('#plan'), el, btn, badge, open: (id) => { location.hash = `#/parada/metro/${id}`; } });
+const plan = createPlan({ box: $('#plan'), el, btn, badge, open: (id) => { location.hash = `#/parada/metro/${id}`; }, guide: () => { location.hash = '#/tren'; } });
 const cards = createCards({ box: $('#cards'), el, btn });
+const guide = createGuide({ box: $('#guide'), el, btn, badge, trips: () => usuals.map((u) => ({ ...u, from: find(u.from.kind, u.from.id) ?? u.from, to: find(u.to.kind, u.to.id) ?? u.to })) });
 
 /* Navegación */
 let view = 'home';
@@ -873,16 +875,17 @@ function route() {
     history.replaceState(null, '', '#/'); // las direcciones no se quedan a la vista
     setTimeout(() => importLink(link));
   }
-  view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'tarjetas' ? 'cards' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
-  for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan', 'cards']) $(`#${v}`).hidden = v !== view;
-  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/plano', cards: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'tarjetas' ? 'cards' : page === 'tren' ? 'guide' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
+  for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan', 'cards', 'guide']) $(`#${v}`).hidden = v !== view;
+  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/plano', cards: '#/ir', guide: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.querySelectorAll('.results').forEach((r) => { r.hidden = true; });
   $('#planBtn').setAttribute('aria-pressed', view === 'plan');
   boards = [];
   ongoing();
-  document.body.classList.toggle('onPlan', view === 'plan' || view === 'cards');
+  document.body.classList.toggle('onPlan', ['plan', 'cards', 'guide'].includes(view));
   if (view === 'plan' && stops.length) plan.show(stops, kind === 'zonas');
   if (view === 'cards') cards.show(kind);
+  if (view === 'guide' && stops.length) guide.show(stops); else guide.leave();
   if (view === 'follow') follow.show(); else follow.leave();
   if (view === 'home') renderHome();
   if (view === 'stop') { let code = ''; try { code = decodeURIComponent(id ?? ''); } catch { /* enlace mal formado */ } renderStop(kind, code); }
