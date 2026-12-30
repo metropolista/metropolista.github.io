@@ -2,6 +2,7 @@
 import { metres, walkMinutes } from './planner.js';
 import { planByStop } from './combine.js';
 import { whereAmI } from './places.js';
+import { tr, lang } from './i18n.js';
 
 const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 } }; // metros y paradas de cada red
 const TILES = 'https://tiles.openfreemap.org';
@@ -25,7 +26,7 @@ function mapStyle(light) {
   const line = (id, filter, color, width, extra = {}) => ({ id, type: 'line', ...src, 'source-layer': 'transportation', filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': width, ...extra } });
   const text = (id, layer, layout, extra = {}) => ({
     id, type: 'symbol', ...src, 'source-layer': layer, ...extra,
-    layout: { 'text-field': ['coalesce', ['get', 'name:es'], ['get', 'name']], 'text-font': ['Noto Sans Regular'], ...layout },
+    layout: { 'text-field': ['coalesce', ['get', `name:${lang}`], ['get', 'name']], 'text-font': ['Noto Sans Regular'], ...layout },
     paint: { 'text-color': css('--muted'), 'text-halo-color': css('--bg'), 'text-halo-width': 1.4 },
   });
   return {
@@ -74,7 +75,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     compute(true);
   }
   async function locate() {
-    status.textContent = 'Buscando tu ubicación…';
+    status.textContent = tr`Buscando tu ubicación…`;
     try { setFrom(await whereAmI()); } catch (e) {
       status.textContent = e.message;
       if (!from) $('#hereField').hidden = false;
@@ -92,7 +93,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
           container: box, style: mapStyle(light), center: [from.lon, from.lat], zoom: 15, minZoom: 11, maxZoom: 18,
           dragRotate: false, pitchWithRotate: false, attributionControl: false, // va escrita debajo, para no tapar paradas
           cooperativeGestures: true, // con un dedo se mueve la página; con dos, el mapa
-          locale: { 'CooperativeGesturesHandler.MobileHelpText': 'Usa dos dedos para mover el mapa', 'CooperativeGesturesHandler.WindowsHelpText': 'Usa Ctrl y la rueda para acercar', 'CooperativeGesturesHandler.MacHelpText': 'Usa ⌘ y la rueda para acercar' },
+          locale: { 'CooperativeGesturesHandler.MobileHelpText': tr`Usa dos dedos para mover el mapa`, 'CooperativeGesturesHandler.WindowsHelpText': tr`Usa Ctrl y la rueda para acercar`, 'CooperativeGesturesHandler.MacHelpText': tr`Usa ⌘ y la rueda para acercar` },
         });
         map.touchZoomRotate.disableRotation();
         new MutationObserver(() => map.setStyle(mapStyle(document.documentElement.dataset.theme === 'light'))).observe(document.documentElement, { attributeFilter: ['data-theme'] });
@@ -105,7 +106,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     const best = goal && rows.find((r) => r.plan);
     markers = [new maplibre.Marker({ element: me }).setLngLat([from.lon, from.lat]).addTo(map), ...[...rows].reverse().map((r) => {
       const strong = r === best || r === open;
-      const pin = btn('', () => choose(r), `pin ${r.s.kind}${strong ? ' best' : ''}`, `${r.s.name}, ${r.walk} min andando`);
+      const pin = btn('', () => choose(r), `pin ${r.s.kind}${strong ? ' best' : ''}`, tr`${r.s.name}, ${r.walk} min andando`);
       pin.append(icon(r.s.kind, 'ico'), strong && r.plan ? clock(r.plan.arrive) : `${r.walk} min`);
       return new maplibre.Marker({ element: pin, anchor: 'bottom' }).setLngLat([r.s.lon, r.s.lat]).addTo(map);
     })];
@@ -128,8 +129,8 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     $('#nearStops').replaceChildren(...rows.map((r) => {
       const { s, walk, plan } = r;
       const b = btn('', () => choose(r), 'nearRow');
-      const time = goal ? el('div', 'when', plan ? `Llegas ${clock(plan.arrive)}` : 'Sin viaje', plan ? el('small', '', plan.leave <= 0 ? 'Sal ya' : `Sal ${plan.leave < 60 ? `en ${inMinutes(plan.leave)}` : `a las ${clock(plan.leave)}`}`) : null) : null;
-      b.append(icon(s.kind, 'ico'), el('div', 'dest', el('strong', '', s.name), el('div', 'muted', describe(s)), el('div', 'meta', walkMark(walk), r === best ? el('span', 'tagBest', 'Mejor opción') : null)), ...(time ? [time] : []));
+      const time = goal ? el('div', 'when', plan ? tr`Llegas ${clock(plan.arrive)}` : tr`Sin viaje`, plan ? el('small', '', plan.leave <= 0 ? tr`Sal ya` : plan.leave < 60 ? tr`Sal en ${inMinutes(plan.leave)}` : tr`Sal a las ${clock(plan.leave)}`) : null) : null;
+      b.append(icon(s.kind, 'ico'), el('div', 'dest', el('strong', '', s.name), el('div', 'muted', describe(s)), el('div', 'meta', walkMark(walk), r === best ? el('span', 'tagBest', tr`Mejor opción`) : null)), ...(time ? [time] : []));
       const li = el('li', r === open ? 'on' : '', b);
       if (r === open && plan) li.append(planCard(plan, goal, from));
       return li;
@@ -147,23 +148,23 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     if (!next.length) {
       rows = [];
       drawList();
-      status.textContent = 'No hay paradas de metro ni de la EMT cerca. Prueba con una dirección de València.';
+      status.textContent = tr`No hay paradas de metro ni de la EMT cerca. Prueba con una dirección de València.`;
       $('#hereField').hidden = false;
       $('#map').hidden = $('#mapBy').hidden = true;
       return;
     }
     $('#map').hidden = $('#mapBy').hidden = false;
     if (goal) {
-      if (fit) { status.textContent = 'Calculando la mejor opción…'; rows = next; drawList(); drawMap(true); }
+      if (fit) { status.textContent = tr`Calculando la mejor opción…`; rows = next; drawList(); drawMap(true); }
       try {
         const plans = await planByStop(from, goal, stops, next.map((r) => [key(r.s), r.walk]));
         if (id !== run) return;
         next.forEach((r) => { r.plan = plans.get(key(r.s)) ?? null; });
         next.sort((a, b) => (a.plan?.arrive ?? 1e9) - (b.plan?.arrive ?? 1e9) || a.walk - b.walk);
         const foot = walkMinutes(metres(from, goal));
-        status.textContent = `${next.some((r) => r.plan) ? `Hora de llegada a ${goal.name} según la parada que cojas.` : `No se han encontrado viajes a ${goal.name} ahora mismo.`}${foot <= 30 ? ` Andando son unos ${foot} min.` : ''}`;
-      } catch { if (id !== run) return; status.textContent = 'No se han podido calcular los viajes. Se reintentará solo.'; }
-    } else status.textContent = 'Toca una parada para ver sus salidas.';
+        status.textContent = `${next.some((r) => r.plan) ? tr`Hora de llegada a ${goal.name} según la parada que cojas.` : tr`No se han encontrado viajes a ${goal.name} ahora mismo.`}${foot <= 30 ? tr` Andando son unos ${foot} min.` : ''}`;
+      } catch { if (id !== run) return; status.textContent = tr`No se han podido calcular los viajes. Se reintentará solo.`; }
+    } else status.textContent = tr`Toca una parada para ver sus salidas.`;
     open = open && next.find((r) => key(r.s) === key(open.s) && r.plan);
     if (goal && fit && !open) open = next.find((r) => r.plan) ?? null;
     rows = next;
@@ -178,7 +179,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
       if (from) { compute(true); return; }
       const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => 'prompt');
       if (state === 'granted') locate();
-      else { status.textContent = 'Pulsa el botón de ubicación o escribe dónde estás.'; $('#hereField').hidden = false; }
+      else { status.textContent = tr`Pulsa el botón de ubicación o escribe dónde estás.`; $('#hereField').hidden = false; }
     },
     refresh: () => compute(false),
   };

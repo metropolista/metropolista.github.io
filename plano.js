@@ -1,6 +1,7 @@
 // Plano esquemático del metro y el tranvía, dibujado para la app a partir de las estaciones y líneas del GTFS.
 // No copia el plano oficial: las posiciones de aquí abajo son propias. Unidades del dibujo, con la y hacia abajo.
 import { loadZones } from './zones.js';
+import { tr } from './i18n.js';
 
 const W = 8; // separación entre líneas que van juntas
 const pos = {}; // estación: { x, y, label }
@@ -191,7 +192,7 @@ export function createPlan({ box, el, btn, badge, open }) {
     for (const [id, p] of Object.entries(pos)) {
       const label = name.get(id);
       if (!label || !served[id]) continue;
-      const g = node('g', { class: MAIN.has(id) ? 'main' : '', 'data-id': id, 'data-ls': [...served[id]].join(' '), tabindex: 0, role: 'link', 'aria-label': `${label}, ${served[id].size > 1 ? 'líneas' : 'línea'} ${[...served[id]].join(', ')}` });
+      const g = node('g', { class: MAIN.has(id) ? 'main' : '', 'data-id': id, 'data-ls': [...served[id]].join(' '), tabindex: 0, role: 'link', 'aria-label': `${label}, ${served[id].size > 1 ? tr`líneas` : tr`línea`} ${[...served[id]].join(', ')}` });
       const w = wide[id];
       g.append(node('circle', { cx: p.x, cy: p.y, r: 18, class: 'hit' }));
       if (HUBS.has(id)) g.append(node('circle', { cx: p.x, cy: p.y, r: 8 + w.n * 2, class: 'hub' }));
@@ -277,16 +278,16 @@ export function createPlan({ box, el, btn, badge, open }) {
           b.setAttribute('aria-pressed', chosen.has(String(n)));
           chips.classList.toggle('some', chosen.size > 0);
           filter();
-        }, '', `Línea ${n}`);
+        }, '', tr`Línea ${n}`);
         b.setAttribute('aria-pressed', 'false');
         b.append(badge('metro', String(n)));
         chips.append(b);
       }
-      const zone = btn('Zonas', () => { zonesOn = !zonesOn; svg.classList.toggle('zones', zonesOn); zone.setAttribute('aria-pressed', zonesOn); }, 'planZones');
+      const zone = btn(tr`Zonas`, () => { zonesOn = !zonesOn; svg.classList.toggle('zones', zonesOn); zone.setAttribute('aria-pressed', zonesOn); }, 'planZones');
       zone.setAttribute('aria-pressed', zonesOn);
       stage = el('div', 'planStage');
-      svg = node('svg', { 'aria-label': 'Plano del metro y el tranvía' });
-      const tools = el('div', 'planTools', btn('+', () => zoom(1.5), '', 'Acercar'), btn('−', () => zoom(1 / 1.5), '', 'Alejar'));
+      svg = node('svg', { 'aria-label': tr`Plano del metro y el tranvía` });
+      const tools = el('div', 'planTools', btn('+', () => zoom(1.5), '', tr`Acercar`), btn('−', () => zoom(1 / 1.5), '', tr`Alejar`));
       stage.append(svg, zone, tools);
       box.replaceChildren(chips, stage);
       gestures();

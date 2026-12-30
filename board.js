@@ -1,5 +1,6 @@
 import { lateText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
 import { closeOutside } from './dialog.js';
+import { tr } from './i18n.js';
 
 const ROW = 58; // alto fijo de cada fila; igual que .slot en style.css
 const el = (tag, cls, text) => {
@@ -15,13 +16,13 @@ async function pickDay(kind, current, onPick) {
   const days = await availableDays(kind);
   const today = valenciaNow().date;
   const dialog = el('dialog', 'days');
-  dialog.setAttribute('aria-label', 'Elegir día');
+  dialog.setAttribute('aria-label', tr`Elegir día`);
   const list = el('ul');
   for (const d of days) {
     const n = dayDiff(d, today);
     const b = el('button', d === current ? 'on' : '');
     b.type = 'button';
-    b.append(el('strong', '', n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : capital(dayName(d))),
+    b.append(el('strong', '', n === 0 ? tr`Hoy` : n === 1 ? tr`Mañana` : capital(dayName(d))),
       el('span', 'muted', n < 2 ? dayName(d, { weekday: 'long', day: 'numeric', month: 'long' }) : dayName(d, { day: 'numeric', month: 'long' })));
     if (d === current) b.setAttribute('aria-current', 'date');
     b.onclick = () => { dialog.close(); onPick(d); };
@@ -29,10 +30,10 @@ async function pickDay(kind, current, onPick) {
     li.append(b);
     list.append(li);
   }
-  const close = el('button', '', 'Cerrar');
+  const close = el('button', '', tr`Cerrar`);
   close.type = 'button';
   close.onclick = () => dialog.close();
-  dialog.append(el('h2', '', 'Elige un día'), list, close);
+  dialog.append(el('h2', '', tr`Elige un día`), list, close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -67,7 +68,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   const view = el('div', 'view');
   view.tabIndex = 0;
   view.setAttribute('role', 'region');
-  view.setAttribute('aria-label', `Horario de ${stop.name}`);
+  view.setAttribute('aria-label', tr`Horario de ${stop.name}`);
   view.style.height = `${ROW * rows}px`;
   const inner = el('div', 'inner');
   view.append(inner);
@@ -81,12 +82,12 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   slider.append(view, track);
   const status = el('div', 'boardStatus');
   const note = el('span', 'muted');
-  const back = el('button', '', 'Ahora');
+  const back = el('button', '', tr`Ahora`);
   back.type = 'button';
-  back.setAttribute('aria-label', `Volver a la hora actual en ${stop.name}`);
+  back.setAttribute('aria-label', tr`Volver a la hora actual en ${stop.name}`);
   const pick = el('button', 'pick');
   pick.type = 'button';
-  pick.setAttribute('aria-label', `Elegir las líneas que se ven en ${stop.name}`);
+  pick.setAttribute('aria-label', tr`Elegir las líneas que se ven en ${stop.name}`);
   pick.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7.500 12h9M10.500 18h3"/></svg>';
   pick.hidden = total < 2;
   pick.onclick = () => choose();
@@ -114,7 +115,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
 
   function whenOf(d, left = d.at - nowAt()) {
     const far = left > 720 || left < -60 || date !== valenciaNow().date;
-    const [main, under] = far ? [d.time] : left < 0 ? [`Hace ${inMinutes(-left)}`, d.time] : lead(left, d.time);
+    const [main, under] = far ? [d.time] : left < 0 ? [tr`Hace ${inMinutes(-left)}`, d.time] : lead(left, d.time);
     const when = el('div', 'when', main);
     if (under) when.append(el('small', '', under));
     return when;
@@ -133,23 +134,23 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       row.style.top = `${i * ROW}px`;
       const dest = el('div', 'dest');
       dest.append(el('div', 'clamp', d.dest));
-      if (d.live) { const late = lateText(d.at - (d.plannedAt ?? d.at)); dest.append(el('div', `live${late ? ' late' : ''}`, d.note || late || 'En directo')); }
-      else if (d.next && !deps[i - 1]?.next) dest.append(el('div', 'muted', `Primeras del ${dayName(d.date)}`));
-      else if (d.date !== date && deps[i - 1]?.date !== d.date) dest.append(el('div', 'muted', `Madrugada del ${dayName(d.date)}`));
+      if (d.live) { const late = lateText(d.at - (d.plannedAt ?? d.at)); dest.append(el('div', `live${late ? ' late' : ''}`, d.note || late || tr`En directo`)); }
+      else if (d.next && !deps[i - 1]?.next) dest.append(el('div', 'muted', tr`Primeras del ${dayName(d.date)}`));
+      else if (d.date !== date && deps[i - 1]?.date !== d.date) dest.append(el('div', 'muted', tr`Madrugada del ${dayName(d.date)}`));
       const when = whenOf(d, left);
       row.append(badge(stop.kind, d.line), dest, when);
       row.dataset.i = i;
       row.classList.toggle('opens', !!only);
       nodes.push(row);
     }
-    if (!deps.length) nodes.push(el('p', 'muted', wanted() ? 'Sin salidas de estas líneas este día.' : 'Sin servicio este día.'));
+    if (!deps.length) nodes.push(el('p', 'muted', wanted() ? tr`Sin salidas de estas líneas este día.` : tr`Sin servicio este día.`));
     inner.replaceChildren(...nodes);
     const seen = deps[Math.min(deps.length - 1, Math.max(0, Math.round(top / ROW)))];
     day.textContent = `${capital(dayName(date, { weekday: 'long' }))} ${dayName(date, { day: 'numeric' })} ▾`;
-    day.setAttribute('aria-label', `${dayName(date, { weekday: 'long', day: 'numeric', month: 'long' })}. Cambiar día en ${stop.name}`);
-    const plain = navigator.onLine === false ? 'Sin conexión, horario previsto' : !getLive ? 'Horario previsto, sin retrasos'
-      : date !== valenciaNow().date ? 'Horario previsto'
-        : live?.deps.length ? 'En directo y horario previsto' : 'Sin datos en directo. Horario previsto';
+    day.setAttribute('aria-label', tr`${dayName(date, { weekday: 'long', day: 'numeric', month: 'long' })}. Cambiar día en ${stop.name}`);
+    const plain = navigator.onLine === false ? tr`Sin conexión, horario previsto` : !getLive ? tr`Horario previsto, sin retrasos`
+      : date !== valenciaNow().date ? tr`Horario previsto`
+        : live?.deps.length ? tr`En directo y horario previsto` : tr`Sin datos en directo. Horario previsto`;
     note.textContent = (stop.kind === 'metro' && nightNote(date)) || plain;
     bubble.textContent = seen?.time ?? '';
     track.hidden = !maxTop();
@@ -177,10 +178,10 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   function drawBar() {
     bar.hidden = !only && !saved;
     pick.classList.toggle('on', !!saved);
-    if (only) bar.replaceChildren(badge(stop.kind, only.line), el('strong', '', only.dest), small('✕', () => { only = null; refilter(); }, saved ? 'Volver a mis líneas' : 'Ver todas las líneas'));
+    if (only) bar.replaceChildren(badge(stop.kind, only.line), el('strong', '', only.dest), small('✕', () => { only = null; refilter(); }, saved ? tr`Volver a mis líneas` : tr`Ver todas las líneas`));
     else if (saved) {
-      bar.replaceChildren(el('span', '', everything ? 'Todas las líneas' : `${saved.size} de ${total} destinos`),
-        small(everything ? 'Ver las mías' : 'Ver todas', () => { everything = !everything; refilter(); }));
+      bar.replaceChildren(el('span', '', everything ? tr`Todas las líneas` : tr`${saved.size} de ${total} destinos`),
+        small(everything ? tr`Ver las mías` : tr`Ver todas`, () => { everything = !everything; refilter(); }));
     }
   }
   /** Vuelve a montar la lista sin moverse de la hora que se está viendo. */
@@ -203,7 +204,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   async function showRun(d) {
     const run = await stopsOf(stop, d, date).catch(() => null);
     const dialog = el('dialog', 'days run');
-    dialog.setAttribute('aria-label', `Paradas de la línea ${d.line} a ${d.dest}`);
+    dialog.setAttribute('aria-label', tr`Paradas de la línea ${d.line} a ${d.dest}`);
     const head = el('div', 'runHead');
     const mark = badge(stop.kind, d.line);
     head.append(mark, el('h2', '', d.dest), whenOf(d));
@@ -216,8 +217,8 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       li.append(row);
       list.append(li);
     });
-    const kind = d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || 'En directo'}.` : 'Horario previsto.';
-    dialog.append(head, el('p', 'muted', run ? kind : 'No se ha encontrado el recorrido de esta salida.'), list, small('Cerrar', () => dialog.close()));
+    const kind = d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || tr`En directo`}.` : tr`Horario previsto.`;
+    dialog.append(head, el('p', 'muted', run ? kind : tr`No se ha encontrado el recorrido de esta salida.`), list, small(tr`Cerrar`, () => dialog.close()));
     closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
@@ -234,7 +235,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     const few = every.filter((d) => d.n < most * 0.1);
     const all = [...every.filter((d) => !few.includes(d)), ...few];
     const dialog = el('dialog', 'days setup');
-    dialog.setAttribute('aria-label', `Líneas de ${stop.name}`);
+    dialog.setAttribute('aria-label', tr`Líneas de ${stop.name}`);
     const list = el('ul');
     const boxes = all.map((d) => {
       const box = el('input');
@@ -243,7 +244,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       const label = el('label');
       label.append(box, badge(stop.kind, d.line), el('strong', '', d.dest));
       const li = el('li');
-      if (d === few[0]) list.append(el('li', 'muted few', 'Con pocas salidas'));
+      if (d === few[0]) list.append(el('li', 'muted few', tr`Con pocas salidas`));
       li.append(label);
       list.append(li);
       return box;
@@ -252,8 +253,8 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     places.append(list);
     const set = (value) => boxes.forEach((b) => { b.checked = value; });
     const quick = el('div', 'actions');
-    quick.append(small('Marcar todas', () => set(true)), small('Quitar todas', () => set(false)));
-    const done = small('Guardar', () => {
+    quick.append(small(tr`Marcar todas`, () => set(true)), small(tr`Quitar todas`, () => set(false)));
+    const done = small(tr`Guardar`, () => {
       const on = all.filter((_, i) => boxes[i].checked).map(id);
       saved = on.length && on.length < all.length ? new Set(on) : null; // todas o ninguna: sin filtro
       choice.set(saved && [...saved]);
@@ -264,8 +265,8 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     });
     done.className = 'main';
     const end = el('div', 'actions');
-    end.append(done, small('Cancelar', () => dialog.close()));
-    dialog.append(el('h2', '', `Líneas de ${stop.name}`), el('p', 'muted', 'Marca las que quieres ver en esta parada.'), quick, places, end);
+    end.append(done, small(tr`Cancelar`, () => dialog.close()));
+    dialog.append(el('h2', '', tr`Líneas de ${stop.name}`), el('p', 'muted', tr`Marca las que quieres ver en esta parada.`), quick, places, end);
     closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);

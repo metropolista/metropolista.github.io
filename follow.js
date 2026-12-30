@@ -1,6 +1,7 @@
 // Seguimiento de un trayecto en marcha. Todo lo que necesita se guarda al empezar, así que funciona sin internet.
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
 import { metres } from './planner.js';
+import { tr } from './i18n.js';
 
 const KEY = 'trayecto-v1';
 const MIN = 60000;
@@ -110,7 +111,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   function forget() { try { localStorage.removeItem(KEY); } catch { /* almacenamiento bloqueado */ } }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(trip)); } catch { /* sigue en memoria */ } };
   const hour = (ms) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms);
-  const minutes = (ms) => { const m = Math.round(ms / MIN); return m < 1 ? 'ahora' : m < 60 ? `en ${m} min` : `a las ${hour(ms + Date.now())}`; };
+  const minutes = (ms) => { const m = Math.round(ms / MIN); return m < 1 ? tr`ahora` : m < 60 ? tr`en ${m} min` : tr`a las ${hour(ms + Date.now())}`; };
 
   function located({ coords, timestamp }) {
     if (!trip || Date.now() - timestamp > FRESH) return;
@@ -133,7 +134,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     if (!trip || watch != null) return;
     if (navigator.geolocation) {
       watch = navigator.geolocation.watchPosition(located, (e) => {
-        problem = e.code === 1 ? 'La app no tiene permiso para usar tu ubicación.' : '';
+        problem = e.code === 1 ? tr`La app no tiene permiso para usar tu ubicación.` : '';
         draw();
       }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
     }
@@ -168,7 +169,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const { nodes } = trip;
     const n = nodes[p.i];
     const last = nodes.length - 1;
-    if (p.i === last) return { title: sure ? 'Has llegado' : 'Ya deberías haber llegado', text: n.name };
+    if (p.i === last) return { title: sure ? tr`Has llegado` : tr`Ya deberías haber llegado`, text: n.name };
     let off = p.i + 1; // donde acaba este tramo
     while (off < last && nodes[off].edge === nodes[off - 1].edge) off++;
     while (off < last && nodes[off].edge.mode !== 'walk' && !nodes[off].wait) off++;
@@ -177,21 +178,21 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       const goal = nodes[p.i + 1];
       const wait = !p.f && now < est[p.i].dep;
       return {
-        title: wait ? `Sal ${minutes(est[p.i].dep - now)}` : `Camina hasta ${goal.name}`,
-        text: goal.edge ? `${goal.edge.mode === 'bus' ? 'El bus' : 'El metro'} sale a las ${hour(goal.dep)}` : `Llegas a las ${hour(est[p.i + 1].arr)}`,
+        title: wait ? tr`Sal ${minutes(est[p.i].dep - now)}` : tr`Camina hasta ${goal.name}`,
+        text: goal.edge ? goal.edge.mode === 'bus' ? tr`El bus sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
       };
     }
-    if (!p.f && n.wait) return { title: `Espera en ${n.name}`, ride: e, text: now > n.dep + MIN ? `Debía salir a las ${hour(n.dep)}` : `Sale ${minutes(est[p.i].dep - now)}` };
+    if (!p.f && n.wait) return { title: tr`Espera en ${n.name}`, ride: e, text: now > n.dep + MIN ? tr`Debía salir a las ${hour(n.dep)}` : tr`Sale ${minutes(est[p.i].dep - now)}` };
     const left = off - p.i;
-    if (left === 1) return { title: `Bájate en la próxima: ${nodes[off].name}`, ride: e, text: `Llega ${minutes(est[off].arr - now)}`, alert: off };
-    return { title: `Próxima: ${nodes[p.i + 1].name}`, ride: e, text: `Te bajas en ${nodes[off].name}, faltan ${left} paradas, ${hour(est[off].arr)}` };
+    if (left === 1) return { title: tr`Bájate en la próxima: ${nodes[off].name}`, ride: e, text: tr`Llega ${minutes(est[off].arr - now)}`, alert: off };
+    return { title: tr`Próxima: ${nodes[p.i + 1].name}`, ride: e, text: tr`Te bajas en ${nodes[off].name}, faltan ${left} paradas, ${hour(est[off].arr)}` };
   }
   const sureNow = (now) => fix?.on && now - fix.at < FRESH && trip.by === 'gps';
   function trust(now) {
-    if (sureNow(now)) return el('p', 'sure', el('strong', '', 'Ubicación precisa.'), ` Margen de ${Math.max(1, Math.round(fix.accuracy))} m.`);
-    const why = problem || (fix && !fix.on && now - fix.at < FRESH ? 'Tu ubicación no encaja con este trayecto.' : 'No hay ubicación precisa.');
-    const base = trip.by === 'gps' ? `el horario y tu última posición, de las ${hour(trip.seen)}` : trip.by === 'tap' ? `el horario y la parada que marcaste a las ${hour(trip.anchor.at)}` : 'el horario';
-    return el('p', 'guess', el('strong', '', 'Estimación, puede fallar.'), ` ${why} Calculado con ${base}. Si no coincide, toca tu parada.`);
+    if (sureNow(now)) return el('p', 'sure', el('strong', '', tr`Ubicación precisa.`), tr` Margen de ${Math.max(1, Math.round(fix.accuracy))} m.`);
+    const why = problem || (fix && !fix.on && now - fix.at < FRESH ? tr`Tu ubicación no encaja con este trayecto.` : tr`No hay ubicación precisa.`);
+    const base = trip.by === 'gps' ? tr`el horario y tu última posición, de las ${hour(trip.seen)}` : trip.by === 'tap' ? tr`el horario y la parada que marcaste a las ${hour(trip.anchor.at)}` : tr`el horario`;
+    return el('p', 'guess', el('strong', '', tr`Estimación, puede fallar.`), tr` ${why} Calculado con ${base}. Si no coincide, toca tu parada.`);
   }
   function draw() {
     if (!trip || box.hidden) return;
@@ -204,14 +205,14 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const late = nodes.findIndex((n, j) => j > p.i && n.wait && est[j].arr > n.dep + MIN);
     const card = el('article', `card now${h.alert ? ' alert' : ''}`,
       el('h2', '', h.title),
-      el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? `Dirección ${h.ride.dest}. ${h.text}` : h.text)),
+      el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Dirección ${h.ride.dest}. ${h.text}` : h.text)),
       trust(now),
-      late > 0 ? el('p', 'guess', el('strong', '', 'Vas con retraso.'), ` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${nodes[late].name}.`) : null);
+      late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${nodes[late].name}.`) : null);
     const list = el('ol', 'path', ...nodes.map((n, j) => {
       const e = n.edge;
       const state = j < p.i || (j === p.i && p.f) ? 'done' : j === p.i ? 'here' : '';
-      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', `Estoy en ${n.name}`);
-      b.append(el('span', '', n.name, n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? ` Dirección ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', 'Andando') : null),
+      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', tr`Estoy en ${n.name}`);
+      b.append(el('span', '', n.name, n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Dirección ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', tr`Andando`) : null),
         el('time', '', hour(n.wait ? est[j].dep : est[j].arr)));
       const li = el('li', `${state} ${e?.mode ?? ''}${n.wait || !e || e.mode === 'walk' || j === 0 ? ' key' : ''}`, b);
       if (e && e.mode !== 'walk') li.style.setProperty('--ride', getComputedStyle(lineColor(e)).backgroundColor);
@@ -222,13 +223,13 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const past = p.i - 1; // se deja a la vista la anterior
     if (past >= 3 && !all) {
       [...list.children].slice(0, past).forEach((li) => { li.hidden = true; });
-      list.prepend(el('li', 'more', btn(`Ver las ${past} paradas anteriores`, () => { all = true; draw(); })));
+      list.prepend(el('li', 'more', btn(tr`Ver las ${past} paradas anteriores`, () => { all = true; draw(); })));
     }
     const keep = document.activeElement?.closest('#follow .path') ? [...box.querySelectorAll('.path button')].indexOf(document.activeElement) : -1;
     box.replaceChildren(
-      el('div', 'top', el('div', '', el('h1', '', `Hacia ${trip.to}`), el('div', 'muted', `Llegas a las ${hour(est.at(-1).arr)}`)), btn('Terminar', end)),
+      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${trip.to}`), el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
       card, list,
-      el('p', 'muted', 'Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.'));
+      el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`));
     if (keep >= 0) box.querySelectorAll('.path button')[keep]?.focus({ preventScroll: true });
   }
   const colors = new Map();

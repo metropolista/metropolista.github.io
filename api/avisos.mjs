@@ -18,10 +18,11 @@ export function parse(html) {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', 'https://metropolista.github.io');
   if (req.method !== 'GET') return res.status(405).json({ error: 'Solo lectura' });
+  const lang = ['ca', 'en'].includes(req.query?.lang) ? req.query.lang : 'es';
   try {
     const r = await fetch(SOURCE, {
       method: 'POST',
-      body: new URLSearchParams({ action: 'formularios_ajax', data: 'action=comprobar-usuario&lang=es' }),
+      body: new URLSearchParams({ action: 'formularios_ajax', data: `action=comprobar-usuario&lang=${lang}` }),
       signal: AbortSignal.timeout(8000),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);

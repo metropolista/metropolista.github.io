@@ -3,6 +3,8 @@
 // si dos ficheros son de versiones distintas no coincide, y así nunca se enseña el horario de otro día.
 // horarios/<red>/<parada>.json: { dest: [nombres], byDay: { tipoDeDia: lista },
 //   lists: [[[línea, destino, primer minuto, diferencias...], ...]] }
+import { tr, locale } from './i18n.js';
+
 const cache = new Map();
 let base = '';
 /** Fuera de la página (en el conector) los ficheros se piden con su dirección completa. */
@@ -32,10 +34,10 @@ export function addDays(date, n) {
   return d.toISOString().slice(0, 10);
 }
 export const dayDiff = (a, b) => Math.round((Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86400000);
-export const dayName = (date, options = { weekday: 'long' }) => new Intl.DateTimeFormat('es-ES', { ...options, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
-export const inMinutes = (m) => (m <= 0 ? 'Ahora' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+export const dayName = (date, options = { weekday: 'long' }) => new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
+export const inMinutes = (m) => (m <= 0 ? tr`Ahora` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 /** Qué destaca y qué va debajo, igual en toda la app: a menos de una hora, los minutos; a partir de ahí, la hora. */
-export const lead = (m, time) => (m < 60 || !time ? [inMinutes(m), time] : [time, `en ${inMinutes(m)}`]);
+export const lead = (m, time) => (m < 60 || !time ? [inMinutes(m), time] : [time, tr`en ${inMinutes(m)}`]);
 export const hhmm = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 /** Días con horario publicado, desde hoy. */
@@ -69,7 +71,7 @@ export async function tripsOf(kind, date) {
 }
 
 /** En Nochevieja la web oficial cambia el servicio nocturno del metro y el GTFS no lo recoge. */
-export const nightNote = (date) => (/-(12-31|01-01|01-02)$/.test(date) ? 'Nochevieja: el servicio nocturno puede variar. Confírmalo en Metrovalencia.' : '');
+export const nightNote = (date) => (/-(12-31|01-01|01-02)$/.test(date) ? tr`Nochevieja: el servicio nocturno puede variar. Confírmalo en Metrovalencia.` : '');
 
 /**
  * Salidas de un solo día de servicio: desde la primera de la mañana hasta la última de la noche, aunque pase de las doce.
@@ -125,7 +127,7 @@ export async function departuresAround(stop, date) {
 }
 
 /** «4 min de retraso», o nada. Con un minuto no se avisa: las dos horas van redondeadas y puede no ser real. */
-export const lateText = (min) => (min >= 2 ? `${min} min de retraso` : '');
+export const lateText = (min) => (min >= 2 ? tr`${min} min de retraso` : '');
 
 /**
  * Empareja en orden las llegadas en directo con las salidas previstas de su misma línea: un tren no adelanta a otro.

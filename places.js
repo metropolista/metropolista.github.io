@@ -1,6 +1,7 @@
 // Búsqueda de calles, direcciones y lugares del área de València.
 // CartoCiudad (Instituto Geográfico Nacional) acierta más con los números de calle; Photon (OpenStreetMap), con los lugares por su nombre.
 import { metres } from './planner.js';
+import { tr } from './i18n.js';
 
 const CARTO = 'https://www.cartociudad.es/geocoder/api/geocoder';
 const PHOTON = 'https://photon.komoot.io/api/';
@@ -85,10 +86,10 @@ export async function toPlace(p) {
 /** Posición actual. El mensaje de error se puede enseñar tal cual. */
 export function whereAmI() {
   return new Promise((ok, no) => {
-    if (!navigator.geolocation) { no(new Error('Este navegador no da la ubicación. Escribe una dirección.')); return; }
+    if (!navigator.geolocation) { no(new Error(tr`Este navegador no da la ubicación. Escribe una dirección.`)); return; }
     navigator.geolocation.getCurrentPosition(
-      ({ coords: { latitude: lat, longitude: lon } }) => ok({ kind: 'place', id: `${lat.toFixed(6)},${lon.toFixed(6)}`, name: 'Mi ubicación', here: true, lat, lon }),
-      (e) => no(new Error(e.code === 1 ? 'Sin permiso de ubicación. Puedes escribir una dirección.' : 'No se ha podido saber dónde estás. Escribe una dirección.')),
+      ({ coords: { latitude: lat, longitude: lon } }) => ok({ kind: 'place', id: `${lat.toFixed(6)},${lon.toFixed(6)}`, name: tr`Mi ubicación`, here: true, lat, lon }),
+      (e) => no(new Error(e.code === 1 ? tr`Sin permiso de ubicación. Puedes escribir una dirección.` : tr`No se ha podido saber dónde estás. Escribe una dirección.`)),
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 },
     );
   });

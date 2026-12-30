@@ -7,6 +7,7 @@
 <meta name="description" content="Próximas salidas y combinaciones de metro y bus en València">
 <meta name="theme-color" content="#120e1f">
 <script>try{if(localStorage.getItem('tema')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<script src="idioma.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20,14 +21,12 @@
     <svg viewBox="6 6 84 84" width="50" height="50" aria-hidden="true"><circle cx="48" cy="48" r="42" fill="#4B2BB8"/><circle cx="48" cy="45" r="32" fill="#A04BE0"/><circle cx="48" cy="42" r="22" fill="#FFD9F2"/><g transform="translate(48 43) scale(1.2) translate(-48 -47.5)"><path d="M41 60L33 76M55 60L63 76" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><rect x="37" y="33" width="22" height="29" rx="7" fill="#140B33"/><rect x="40.5" y="38" width="15" height="11" rx="3" fill="#FFD9F2"/><circle cx="42.5" cy="55.5" r="2.3" fill="#FFFFFF"/><circle cx="53.5" cy="55.5" r="2.3" fill="#FFFFFF"/></g></svg>
     <span><strong class="name"><b>Metropolista</b><svg viewBox="0 0 140 8" preserveAspectRatio="none" aria-hidden="true"><path d="M2 4H138" stroke="#A04BE0" stroke-width="2"/><path d="M92 4H138" stroke="#E83FB8" stroke-width="2"/><ellipse cx="92" cy="4" rx="3.5" ry="3.5" fill="#E83FB8"/></svg></strong><span class="tag">Metro y bus de València</span></span>
   </a></h1>
-  <button id="theme" type="button">
-    <svg viewBox="0 0 24 24" aria-hidden="true" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
-    <svg viewBox="0 0 24 24" aria-hidden="true" class="moon"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
-  </button>
+  <button id="settings" type="button" aria-label="Idioma y tema" title="Idioma y tema"></button>
   <button id="refresh" type="button" aria-label="Actualizar" title="Actualizar">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
   </button>
 </header>
+<script>traducir(document.querySelector('header'))</script>
 <script>
 // Portada al abrir la app: una vez por apertura, encima de la página mientras esta carga.
 try{if(!sessionStorage.getItem('portada')){sessionStorage.setItem('portada','1');
@@ -106,6 +105,7 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
   <p class="muted foot">App no oficial. Datos de Metrovalencia (FGV), el Geoportal de València y la EMT. Las salidas marcadas "En directo" incluyen retrasos; el resto son del horario previsto. Direcciones de CartoCiudad (IGN) y Photon, © colaboradores de OpenStreetMap. Consulta oficial: <a href="https://www.metrovalencia.es/es/consulta-estaciones/">web de Metrovalencia</a>. <a href="privacidad.html">Privacidad</a>.</p>
 </main>
 <nav aria-label="Secciones"><a href="#/">Paradas</a><a href="#/ir">Trayectos</a><a href="#/cerca">Cerca de mí</a></nav>
+<script>traducir(document.querySelector('main'));traducir(document.querySelector('nav'))</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

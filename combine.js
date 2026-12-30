@@ -3,6 +3,7 @@
 import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkMinutes } from './planner.js';
+import { tr } from './i18n.js';
 
 const MAX_RIDES = 3;
 const MAX_WALK = { metro: 1500, bus: 800 }; // metros hasta la primera parada y desde la última
@@ -197,7 +198,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       }
     }
     const legs = [];
-    const walk = (min, k) => { if (min) legs.push({ mode: 'walk', min, toName: k ? `${k.startsWith('bus') ? 'la parada' : 'la estación'} ${name(k)}` : to.name }); };
+    const walk = (min, k) => { if (min) legs.push({ mode: 'walk', min, toName: k ? k.startsWith('bus') ? tr`la parada ${name(k)}` : tr`la estación ${name(k)}` : to.name }); };
     walk(p.access, rides[0].r.stops[rides[0].from]);
     rides.forEach((x, i) => {
       const dep = boards(x) + (i ? 0 : late ?? 0);

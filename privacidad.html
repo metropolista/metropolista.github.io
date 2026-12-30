@@ -6,6 +6,7 @@
 <title>Privacidad · Metropolista</title>
 <meta name="theme-color" content="#120e1f">
 <script>try{if(localStorage.getItem('tema')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<script src="idioma.js"></script>
 <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -16,7 +17,7 @@
   <p>Metropolista no tiene cuentas, anuncios ni rastreadores. No es una app oficial de Metrovalencia ni de la EMT.</p>
 
   <h2>Lo que se queda en tu móvil</h2>
-  <p>Tus paradas favoritas y las líneas que eliges en ellas, el último origen y destino, la última sección abierta, tus trayectos favoritos y a qué horas los sueles abrir, el trayecto en marcha (hasta que lo terminas), el tema, el listado de paradas y una copia de la app y de los horarios para abrirla sin cobertura. Nadie más puede verlo y se borra al eliminar los datos de esta web en el navegador.</p>
+  <p>Tus paradas favoritas y las líneas que eliges en ellas, el último origen y destino, la última sección abierta, tus trayectos favoritos y a qué horas los sueles abrir, el trayecto en marcha (hasta que lo terminas), el idioma y el tema, el listado de paradas y una copia de la app y de los horarios para abrirla sin cobertura. Nadie más puede verlo y se borra al eliminar los datos de esta web en el navegador.</p>
 
   <h2>Tu ubicación</h2>
   <p>Solo se usa si das permiso: al pulsar una opción que la necesita y, si tienes trayectos favoritos, al abrir la sección Trayectos para saber cuál te toca y si es la ida o la vuelta. La app no guarda tu ubicación ni la envía durante un trayecto en marcha: la compara en el móvil con las paradas del recorrido. Las paradas cercanas se calculan en el móvil. Si la eliges como origen o destino, sus coordenadas se envían al planificador de la EMT para calcular el viaje en bus.</p>
@@ -38,7 +39,8 @@
     <li>Para evitar abusos hay un límite de consultas por minuto. Para contarlas se recuerda la dirección IP que llama durante un minuto, solo en memoria.</li>
   </ul>
   <p>El código es público: <a href="https://github.com/metropolista/metropolista.github.io">github.com/metropolista/metropolista.github.io</a>. Si tienes dudas, puedes <a href="https://github.com/metropolista/metropolista.github.io/issues">escribir ahí</a>.</p>
-  <p class="muted">Actualizado el 29 de diciembre de 2026.</p>
+  <p class="muted">Actualizado el 30 de diciembre de 2026.</p>
 </main>
+<script>traducir(document.querySelector('main'));traducir(document.head)</script>
 </body>
 </html>

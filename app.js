@@ -13,6 +13,8 @@ import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayName, hh
 import { planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
+import { tr, lang } from './i18n.js';
+import { openSettings, setTheme } from './ajustes.js';
 
 const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
@@ -44,7 +46,7 @@ function badge(kind, line) {
   if (kind === 'bus') b.style.background = busColor(line);
   return b;
 }
-const describe = (s) => `${s.kind === 'metro' ? 'Metro' : `Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? 'líneas' : 'línea'} ${s.lines}` : ''}`;
+const describe = (s) => `${s.kind === 'metro' ? 'Metro' : tr`Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? tr`líneas` : tr`línea`} ${s.lines}` : ''}`;
 const offline = () => navigator.onLine === false;
 const clock = (m) => {
   const t = Math.floor(valenciaSeconds() / 60) + m;
@@ -85,24 +87,14 @@ const find = (kind, id) => stops.find((s) => s.kind === kind && s.id === id) ?? 
 const isFav = (s) => favs.some((f) => key(f) === key(s));
 const saveFavs = () => store(FAV_KEY, favs);
 
-/* Tema */
-function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  $('meta[name=theme-color]').content = theme === 'light' ? '#faf7fd' : '#120e1f';
-  $('#theme').title = theme === 'light' ? 'Tema oscuro' : 'Tema claro';
-  $('#theme').setAttribute('aria-label', $('#theme').title);
-}
-$('#theme').onclick = () => {
-  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  try { localStorage.setItem('tema', next); } catch { /* almacenamiento bloqueado */ }
-  setTheme(next);
-};
+/* Idioma y tema */
+$('#settings').onclick = () => openSettings();
 setTheme(document.documentElement.dataset.theme);
 
 /* Salidas */
 function board(stop, limit, corner) {
   const list = el('div');
-  const status = el('div', 'muted', 'Cargando…');
+  const status = el('div', 'muted', tr`Cargando…`);
   const b = { stop, limit, list, status, busy: false };
   boards.push(b);
   const box = el('div', '', list, status);
@@ -134,11 +126,11 @@ async function refreshBoards() {
     try {
       const { deps, message } = await fetchDepartures(b.stop);
       b.list.replaceChildren(...deps.slice(0, b.limit).map((d) => row(b.stop.kind, d)));
-      b.status.textContent = `${deps.length ? '' : `${message || 'Sin salidas previstas ahora mismo'}. `}${b.stop.kind === 'metro' ? 'Horario previsto, sin retrasos. Consultado' : 'Actualizado'} a las ${clock(0)}`;
+      b.status.textContent = `${deps.length ? '' : `${message || tr`Sin salidas previstas ahora mismo`}. `}${b.stop.kind === 'metro' ? tr`Horario previsto, sin retrasos. Consultado a las ${clock(0)}` : tr`Actualizado a las ${clock(0)}`}`;
     } catch {
       // No se dejan minutos antiguos en pantalla: parecerían actuales.
       b.list.replaceChildren();
-      b.status.textContent = offline() ? 'Sin conexión. Se actualizará al volver la señal.' : 'No se han podido cargar las salidas. Se reintentará solo.';
+      b.status.textContent = offline() ? tr`Sin conexión. Se actualizará al volver la señal.` : tr`No se han podido cargar las salidas. Se reintentará solo.`;
     } finally { b.busy = false; }
   }));
 }
@@ -150,18 +142,18 @@ function notices(s) {
   alertsFor(s).then((list) => box.append(...list.map((a) => {
     const b = btn('', () => openNotice(a, s), 'notice');
     b.innerHTML = WARN;
-    b.append(el('span', '', el('strong', '', a.here ? 'Aviso sobre esta parada' : alertWhen(a) || 'Aviso'), ` · ${a.title}`));
+    b.append(el('span', '', el('strong', '', a.here ? tr`Aviso sobre esta parada` : alertWhen(a) || tr`Aviso`), ` · ${a.title}`));
     return b;
   })), () => {}); // sin respuesta no se dice nada: los horarios siguen valiendo
   return box;
 }
 function openNotice(a, s) {
   const dialog = el('dialog', 'days');
-  dialog.setAttribute('aria-label', 'Aviso');
-  const link = a.url ? el('a', 'btn main', s.kind === 'bus' ? 'Ver el recorrido en la web de la EMT' : 'Ver en la web de Metrovalencia') : null;
+  dialog.setAttribute('aria-label', tr`Aviso`);
+  const link = a.url ? el('a', 'btn main', s.kind === 'bus' ? tr`Ver el recorrido en la web de la EMT` : tr`Ver en la web de Metrovalencia`) : null;
   if (link) Object.assign(link, { href: a.url, target: '_blank', rel: 'noopener' });
   dialog.append(...[el('h2', '', a.title), el('div', 'chain', ...a.lines.map((l) => badge(s.kind, l))),
-    alertWhen(a) ? el('strong', '', alertWhen(a)) : null, a.detail ? el('p', 'noticeText', a.detail) : null, link, btn('Cerrar', () => dialog.close())].filter(Boolean));
+    alertWhen(a) ? el('strong', '', alertWhen(a)) : null, a.detail ? el('p', 'noticeText', a.detail) : null, link, btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -213,7 +205,7 @@ function usualStar(r) {
     renderUsual();
     const box = $('#usualUndo');
     const hide = () => { clearTimeout(undoTimer); box.hidden = true; };
-    box.replaceChildren(el('span', '', 'Trayecto quitado'), btn('Deshacer', () => {
+    box.replaceChildren(el('span', '', tr`Trayecto quitado`), btn(tr`Deshacer`, () => {
       hide();
       usuals = before.usuals;
       ranked = { at: Date.now(), list: before.list };
@@ -224,7 +216,7 @@ function usualStar(r) {
     box.hidden = false;
     clearTimeout(undoTimer);
     undoTimer = setTimeout(hide, 8000);
-  }, 'star', `Quitar de favoritos el trayecto de ${from.name} a ${to.name}`);
+  }, 'star', tr`Quitar de favoritos el trayecto de ${from.name} a ${to.name}`);
   b.setAttribute('aria-pressed', 'true');
   b.innerHTML = $('#usualSet svg').outerHTML;
   return b;
@@ -232,17 +224,17 @@ function usualStar(r) {
 let undoTimer = 0;
 async function usualRow(r, run) {
   const [from, to] = endsOf(r);
-  const row = btn('', () => openUsual(r), 'usualRow', `Ver el trayecto de ${from.name} a ${to.name}`);
+  const row = btn('', () => openUsual(r), 'usualRow', tr`Ver el trayecto de ${from.name} a ${to.name}`);
   const lines = el('span', 'chain');
   const time = el('span', 'usualTime muted', '…');
   const names = el('span', 'usualNames');
-  names.append(el('strong', '', `A ${to.name}`), el('span', 'muted', `Desde ${from.name}`));
+  names.append(el('strong', '', tr`A ${to.name}`), el('span', 'muted', tr`Desde ${from.name}`));
   row.append(names, lines, time);
   const fill = async () => {
     const plans = await soonPlans(from, to, r.u.mode ?? 'both').catch(() => []);
     if (run !== usualRun) return;
     const p = plans.find((x) => x.confirmed);
-    if (!p) { time.textContent = 'Sin viajes'; return; }
+    if (!p) { time.textContent = tr`Sin viajes`; return; }
     const rides = p.legs.filter((l) => l.mode !== 'walk');
     lines.replaceChildren(...rides.map((l) => badge(l.mode, l.line)));
     time.className = 'usualTime';
@@ -263,18 +255,18 @@ async function renderMore(rest, run) {
   await Promise.all(rows.map((x) => x.fill()));
   if (run === usualRun) box.replaceChildren(...rows.map((x) => x.row));
 }
+const leaveAt = (walk, time) => (walk ? tr`Sal a las ${time}` : tr`Sale a las ${time}`);
 /** Cuándo se sale: lo que destaca y, en pequeño, lo demás. Andando hay que salir antes que el metro o el bus. */
 function leaving(p) {
   const first = p.legs.find((l) => l.mode !== 'walk');
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
-  const verb = walk ? 'Sal' : 'Sale';
-  if (p.base != null) return [`${verb} a las ${hhmm(p.base + first.dep - walk)}`]; // para otra hora no se cuenta lo que falta
-  if (first.dep == null) return ['Sin hora confirmada'];
+  if (p.base != null) return [leaveAt(walk, hhmm(p.base + first.dep - walk))]; // para otra hora no se cuenta lo que falta
+  if (first.dep == null) return [tr`Sin hora confirmada`];
   const m = first.dep - walk;
-  if (walk && m <= 0) return ['Sal ya'];
+  if (walk && m <= 0) return [tr`Sal ya`];
   const time = walk || !first.time ? clock(m) : first.time;
   const [main, under] = lead(m, time);
-  return [m <= 0 ? 'Sale ahora' : main === time ? `${verb} a las ${time}` : `${verb} en ${main}`, el('small', '', main === time ? under : `a las ${time}`)];
+  return [m <= 0 ? tr`Sale ahora` : main === time ? leaveAt(walk, time) : walk ? tr`Sal en ${main}` : tr`Sale en ${main}`, el('small', '', main === time ? under : tr`a las ${time}`)];
 }
 async function renderUsual() {
   const box = $('#usual');
@@ -291,28 +283,28 @@ async function renderUsual() {
   const usual = first.u;
   renderMore(rest, run);
   const [from, to] = endsOf(first);
-  const line = el('div', 'usualLine', el('span', 'muted', 'Calculando…'));
+  const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
   const then = el('div', 'muted');
-  const open = btn('', () => openUsual(first), 'usualOpen', `Ver el trayecto a ${to.name}`);
-  open.append(el('h2', '', `A ${to.name}`), el('div', 'muted', `Desde ${from.name}`), line, then);
-  const flip = btn('⇅', () => { first.back = !first.back; renderUsual(); }, 'flip', 'Cambiar el sentido');
+  const open = btn('', () => openUsual(first), 'usualOpen', tr`Ver el trayecto a ${to.name}`);
+  open.append(el('h2', '', tr`A ${to.name}`), el('div', 'muted', tr`Desde ${from.name}`), line, then);
+  const flip = btn('⇅', () => { first.back = !first.back; renderUsual(); }, 'flip', tr`Cambiar el sentido`);
   const star = usualStar(first);
   if (box.dataset.way !== `${key(from)}${key(to)}` || !box.children.length) box.replaceChildren(open, flip, star);
   box.dataset.way = `${key(from)}${key(to)}`;
   const plans = await soonPlans(from, to, usual.mode ?? 'both').catch(() => []);
   if (run !== usualRun) return;
   const p = plans.find((x) => x.confirmed);
-  if (!p) line.replaceChildren(el('span', 'muted', 'No hay viajes ahora mismo.'));
+  if (!p) line.replaceChildren(el('span', 'muted', tr`No hay viajes ahora mismo.`));
   else {
     const rides = p.legs.filter((l) => l.mode !== 'walk');
     const [main, under] = leaving(p);
     line.replaceChildren(...rides.map((l) => badge(l.mode, l.line)),
-      el('strong', '', main, el('small', '', `${under ? `${under.textContent} · llegas` : 'Llegas'} ${clock(p.arrive)}`)));
+      el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
     const { date, minute } = valenciaNow();
     const later = await planLater(from, to, { date, minute }, usual.mode ?? 'both').catch(() => []);
     if (run !== usualRun) return;
     const next = later.map((x) => x.legs.find((l) => l.mode !== 'walk')).filter((l) => l.dep > rides[0].dep + 2).slice(0, 3);
-    if (next.length) then.textContent = `Después: ${next.map((l) => l.time).join(', ')}`;
+    if (next.length) then.textContent = tr`Después: ${next.map((l) => l.time).join(', ')}`;
   }
   box.replaceChildren(open, flip, star);
 }
@@ -322,7 +314,7 @@ function usualToggle() {
   b.hidden = !ready;
   const on = ready && usuals.some((u) => sameTrip(u, trip));
   b.setAttribute('aria-pressed', !!on);
-  b.lastChild.textContent = on ? 'Trayecto favorito' : 'Añadir a favoritos';
+  b.lastChild.textContent = on ? tr`Trayecto favorito` : tr`Añadir a favoritos`;
 }
 
 const redraw = () => { renderHome(); refreshBoards(); };
@@ -342,13 +334,13 @@ function goTrip(end, s) {
 function cardMenu(s) {
   const i = favs.findIndex((f) => key(f) === key(s));
   const dialog = el('dialog', 'days');
-  dialog.setAttribute('aria-label', `Opciones de ${s.name}`);
+  dialog.setAttribute('aria-label', tr`Opciones de ${s.name}`);
   const item = (text, fn) => el('li', '', btn(text, () => { dialog.close(); fn(); }));
   dialog.append(el('h2', '', s.name), el('ul', '',
-    item('Salir de aquí', () => goTrip('from', s)),
-    item('Ir aquí', () => goTrip('to', s)),
-    favs.length > 1 ? item('Ordenar paradas', () => openOrder({ favs, describe, onChange: (list) => { favs = list; removed = null; saveFavs(); redraw(); } })) : null,
-    item('Quitar de favoritas', () => { removed = { s, i }; favs.splice(i, 1); saveFavs(); redraw(); })), btn('Cerrar', () => dialog.close()));
+    item(tr`Salir de aquí`, () => goTrip('from', s)),
+    item(tr`Ir aquí`, () => goTrip('to', s)),
+    favs.length > 1 ? item(tr`Ordenar paradas`, () => openOrder({ favs, describe, onChange: (list) => { favs = list; removed = null; saveFavs(); redraw(); } })) : null,
+    item(tr`Quitar de favoritas`, () => { removed = { s, i }; favs.splice(i, 1); saveFavs(); redraw(); })), btn(tr`Cerrar`, () => dialog.close()));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -357,7 +349,7 @@ function cardMenu(s) {
 /** Paradas cerca de donde estás, para guardarlas. */
 async function aroundMe() {
   const status = $('#qStatus');
-  status.textContent = 'Buscando tu ubicación…';
+  status.textContent = tr`Buscando tu ubicación…`;
   try {
     const at = await whereAmI();
     status.textContent = '';
@@ -367,34 +359,34 @@ async function aroundMe() {
 function renderHome() {
   boards = [];
   const cards = favs.map((s) => {
-    const title = btn('', () => cardMenu(s), 'open', `Opciones de ${s.name}`);
+    const title = btn('', () => cardMenu(s), 'open', tr`Opciones de ${s.name}`);
     title.append(el('h2', '', s.name), el('div', 'muted', describe(s)));
     title.oncontextmenu = (e) => { e.preventDefault(); if (!document.querySelector('dialog[open]')) cardMenu(s); }; // mantener pulsado
-    const corner = el('div', 'corner', btn('⋯', () => cardMenu(s), 'dots', `Opciones de ${s.name}`));
+    const corner = el('div', 'corner', btn('⋯', () => cardMenu(s), 'dots', tr`Opciones de ${s.name}`));
     return el('article', 'card', el('div', 'top', title, corner), notices(s), board(s, 4, corner));
   });
-  const undo = removed && !isFav(removed.s) && el('div', 'card undo', el('span', '', `Has quitado ${removed.s.name}.`),
-    btn('Deshacer', () => { favs.splice(removed.i, 0, removed.s); removed = null; saveFavs(); redraw(); }));
+  const undo = removed && !isFav(removed.s) && el('div', 'card undo', el('span', '', tr`Has quitado ${removed.s.name}.`),
+    btn(tr`Deshacer`, () => { favs.splice(removed.i, 0, removed.s); removed = null; saveFavs(); redraw(); }));
   $('#favs').replaceChildren(...[undo, ...cards].filter(Boolean),
-    ...(favs.length ? [] : [el('div', 'card welcome', el('h2', '', 'Empieza por tus paradas'), el('p', 'muted', 'Búscalas arriba por su nombre o escribe una dirección para ver las que tiene cerca. También puedes partir de donde estás.'), btn('Ver paradas cerca de mí', aroundMe, 'main'))]));
+    ...(favs.length ? [] : [el('div', 'card welcome', el('h2', '', tr`Empieza por tus paradas`), el('p', 'muted', tr`Búscalas arriba por su nombre o escribe una dirección para ver las que tiene cerca. También puedes partir de donde estás.`), btn(tr`Ver paradas cerca de mí`, aroundMe, 'main'))]));
 }
 
 function renderStop(kind, id) {
   boards = [];
   const s = find(kind, id);
   const box = $('#stop');
-  if (!s) { box.replaceChildren(el('p', 'muted', stops.length ? 'No se encuentra esa parada.' : 'Cargando parada…')); return; }
+  if (!s) { box.replaceChildren(el('p', 'muted', stops.length ? tr`No se encuentra esa parada.` : tr`Cargando parada…`)); return; }
   const go = (end) => () => goTrip(end, s);
-  const fav = btn(isFav(s) ? 'Quitar de favoritas' : 'Añadir a favoritas', () => {
+  const fav = btn(isFav(s) ? tr`Quitar de favoritas` : tr`Añadir a favoritas`, () => {
     favs = isFav(s) ? favs.filter((f) => key(f) !== key(s)) : [...favs, s];
     saveFavs();
-    fav.textContent = isFav(s) ? 'Quitar de favoritas' : 'Añadir a favoritas';
+    fav.textContent = isFav(s) ? tr`Quitar de favoritas` : tr`Añadir a favoritas`;
   });
   const corner = el('div', 'corner');
   box.replaceChildren(
     el('h2', '', s.name), el('div', 'muted', describe(s)),
-    el('div', 'actions stopActions', btn('Salir de aquí', go('from'), 'main'), btn('Ir aquí', go('to')), fav),
-    el('article', 'card', el('div', 'top', el('div', 'muted', 'Salidas'), corner), notices(s), board(s, 7, corner)),
+    el('div', 'actions stopActions', btn(tr`Salir de aquí`, go('from'), 'main'), btn(tr`Ir aquí`, go('to')), fav),
+    el('article', 'card', el('div', 'top', el('div', 'muted', tr`Salidas`), corner), notices(s), board(s, 7, corner)),
   );
 }
 
@@ -420,7 +412,7 @@ function star(s) {
   }, 'star');
   const paint = () => {
     b.setAttribute('aria-pressed', isFav(s));
-    b.setAttribute('aria-label', isFav(s) ? `Quitar ${s.name} de favoritas` : `Guardar ${s.name} en favoritas`);
+    b.setAttribute('aria-label', isFav(s) ? tr`Quitar ${s.name} de favoritas` : tr`Guardar ${s.name} en favoritas`);
   };
   b.innerHTML = STAR;
   paint();
@@ -439,20 +431,20 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   const pending = (name, detail, locate) => {
     const text = el('div', 'muted', detail);
     const b = btn('', async () => {
-      text.textContent = 'Buscando…';
-      try { const p = await locate(); out.hidden = true; onPick(p); } catch (e) { text.textContent = e.message.length > 25 ? e.message : 'No se ha podido situar. Prueba con otra dirección.'; }
+      text.textContent = tr`Buscando…`;
+      try { const p = await locate(); out.hidden = true; onPick(p); } catch (e) { text.textContent = e.message.length > 25 ? e.message : tr`No se ha podido situar. Prueba con otra dirección.`; }
     });
-    b.append(el('strong', '', name), text, ...(places === 'home' ? [el('span', 'nearby', 'Ver paradas cerca')] : []));
+    b.append(el('strong', '', name), text, ...(places === 'home' ? [el('span', 'nearby', tr`Ver paradas cerca`)] : []));
     return el('li', '', b);
   };
   const offer = () => {
     if (!places || places === 'home') { out.hidden = true; return; }
-    out.replaceChildren(...(input.id === 'goal' ? [] : [pending('Mi ubicación', 'Usa el GPS del móvil', whereAmI)]), ...(favs.length ? [say('Tus favoritas'), ...favs.map(option)] : []));
+    out.replaceChildren(...(input.id === 'goal' ? [] : [pending(tr`Mi ubicación`, tr`Usa el GPS del móvil`, whereAmI)]), ...(favs.length ? [say(tr`Tus favoritas`), ...favs.map(option)] : []));
     out.hidden = !out.children.length;
   };
   const search = placeSearch(
-    (found) => { out.querySelector('.wait')?.replaceWith(...(found.length ? [say('Calles y lugares'), ...found.map((p) => pending(p.name, p.detail, () => toPlace(p)))] : [])); if (!out.children.length) out.append(say('No se encuentra. Prueba a añadir el municipio.')); },
-    () => { out.querySelector('.wait')?.replaceWith(say('El buscador de direcciones no responde.')); },
+    (found) => { out.querySelector('.wait')?.replaceWith(...(found.length ? [say(tr`Calles y lugares`), ...found.map((p) => pending(p.name, p.detail, () => toPlace(p)))] : [])); if (!out.children.length) out.append(say(tr`No se encuentra. Prueba a añadir el municipio.`)); },
+    () => { out.querySelector('.wait')?.replaceWith(say(tr`El buscador de direcciones no responde.`)); },
   );
   const show = (all) => {
     if (!input.value.trim()) { offer(); return; }
@@ -460,11 +452,11 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
     const enough = input.value.trim().length >= 4;
     const max = places === 'home' ? (enough && !all ? 5 : 40) : places ? 5 : 20;
     const items = hits.slice(0, max).map(option);
-    if (!hits.length && !places) items.push(el('li', '', el('p', 'muted', stops.length ? 'No hay paradas con ese texto.' : 'El listado de paradas se está cargando.')));
-    if (hits.length > 20 && !places) items.push(el('li', '', el('p', 'muted', `Se muestran 20 de ${hits.length}. Escribe algo más para afinar.`)));
+    if (!hits.length && !places) items.push(el('li', '', el('p', 'muted', stops.length ? tr`No hay paradas con ese texto.` : tr`El listado de paradas se está cargando.`)));
+    if (hits.length > 20 && !places) items.push(el('li', '', el('p', 'muted', tr`Se muestran 20 de ${hits.length}. Escribe algo más para afinar.`)));
     if (places) {
-      if (places === 'home' && hits.length > max && !all) items.push(el('li', '', btn(`Ver más paradas (${hits.length - max})`, () => show(true), 'more')));
-      if (enough || !items.length) items.push(el('li', 'wait', el('p', 'muted', enough ? 'Buscando calles y lugares…' : 'Sigue escribiendo.')));
+      if (places === 'home' && hits.length > max && !all) items.push(el('li', '', btn(tr`Ver más paradas (${hits.length - max})`, () => show(true), 'more')));
+      if (enough || !items.length) items.push(el('li', 'wait', el('p', 'muted', enough ? tr`Buscando calles y lugares…` : tr`Sigue escribiendo.`)));
       search(input.value);
     }
     out.replaceChildren(...items);
@@ -560,7 +552,7 @@ function readEnd(part) {
   const [kind, a, b, ...name] = text.split(':');
   if (kind !== 'p') return stops.find((s) => s.kind === kind && s.id === a);
   const [lat, lon] = [Number(a), Number(b)];
-  return Number.isFinite(lat) && Number.isFinite(lon) ? { kind: 'place', id: `${lat},${lon}`, name: name.join(':') || 'Punto elegido', lat, lon } : undefined;
+  return Number.isFinite(lat) && Number.isFinite(lon) ? { kind: 'place', id: `${lat},${lon}`, name: name.join(':') || tr`Punto elegido`, lat, lon } : undefined;
 }
 function openTrip(from, to, mode) {
   Object.assign(trip, { from: readEnd(from), to: readEnd(to), mode: ['metro', 'bus'].includes(mode) ? mode : 'both' });
@@ -569,18 +561,18 @@ function openTrip(from, to, mode) {
   history.replaceState(null, '', '#/ir'); // al recargar no se pisa lo que se cambie después
 }
 
-const stationName = (id) => find('metro', id)?.name ?? `estación ${id}`;
+const stationName = (id) => find('metro', id)?.name ?? tr`estación ${id}`;
 function step(l, target0) {
   if (l.mode === 'walk') {
     const target = l.toName || (l.to ? stationName(l.to) : target0.name);
-    return el('li', '', `Anda ${l.min} min hasta ${/transit link|street/i.test(target) ? 'la parada' : target}`);
+    return el('li', '', tr`Anda ${l.min} min hasta ${/transit link|street/i.test(target) ? tr`la parada` : target}`);
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
-  const when = l.dep == null ? 'Hora sin confirmar' : l.time;
+  const when = l.dep == null ? tr`Hora sin confirmar` : l.time;
   return el('li', '',
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
-    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || 'en directo'})` : ''}${l.dest ? ` · dirección ${l.dest}` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? 'parada' : 'paradas'}` : ''}${l.stopId ? ` · parada ${l.stopId}` : ''}`));
+    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''}${l.dest ? tr` · dirección ${l.dest}` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
 }
 function onFootMark(min) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -588,31 +580,32 @@ function onFootMark(min) {
   icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = '<circle cx="13" cy="4" r="2"/><path d="M7 21l3-6 1-6 4 4 3 1M10 15l4 3 1 3M11 9l-4 2-1 3"/>';
   const mark = el('span', 'foot-min', icon, `${min} min`);
-  mark.title = `${min} min andando`;
+  mark.title = tr`${min} min andando`;
   return mark;
 }
 let zones = null; // zona tarifaria de cada estación
 loadZones().then((z) => { zones = z; }, () => {});
 const ZONE_TEXT = {
-  A: 'Todo el recorrido se puede hacer dentro de la zona A.',
-  B: 'Todo el recorrido se puede hacer dentro de la zona B.',
-  'A o B': 'Todas las estaciones están en las zonas A y B a la vez, así que vale cualquiera de las dos.',
-  AB: 'El recorrido pasa por las zonas A y B. Cuenta por dónde pasa, no solo dónde empieza y acaba.',
-  'B+': 'El + es el suplemento del aeropuerto. El resto del recorrido no necesita la zona A.',
-  'AB+': 'El recorrido pasa por la zona A y llega o sale del aeropuerto, que lleva el suplemento +.',
+  A: tr`Todo el recorrido se puede hacer dentro de la zona A.`,
+  B: tr`Todo el recorrido se puede hacer dentro de la zona B.`,
+  'A o B': tr`Todas las estaciones están en las zonas A y B a la vez, así que vale cualquiera de las dos.`,
+  AB: tr`El recorrido pasa por las zonas A y B. Cuenta por dónde pasa, no solo dónde empieza y acaba.`,
+  'B+': tr`El + es el suplemento del aeropuerto. El resto del recorrido no necesita la zona A.`,
+  'AB+': tr`El recorrido pasa por la zona A y llega o sale del aeropuerto, que lleva el suplemento +.`,
 };
+const zoneName = (zone) => (zone === 'A o B' ? tr`A o B` : zone);
 function openZone(zone, rides) {
   const metro = rides.some((l) => l.mode === 'metro');
   const bus = rides.some((l) => l.mode === 'bus');
   const changes = rides.filter((l, i) => i && (l.mode === 'bus' || rides[i - 1].mode === 'bus')).length; // entre metro y tranvía no cuentan
-  const link = el('a', 'btn', 'Tarifas en Metrovalencia');
-  Object.assign(link, { href: 'https://www.metrovalencia.es/es/nuestras-tarifas/', target: '_blank', rel: 'noopener' });
+  const link = el('a', 'btn', tr`Tarifas en Metrovalencia`);
+  Object.assign(link, { href: `https://www.metrovalencia.es/${{ es: 'es/nuestras-tarifas', ca: 'ca/tarifes', en: 'en/fares' }[lang]}/`, target: '_blank', rel: 'noopener' });
   const dialog = el('dialog', 'days run');
-  dialog.setAttribute('aria-label', `Zona ${zone}`);
-  dialog.append(...[el('h2', '', `Zona ${zone}`), el('p', '', metro ? ZONE_TEXT[zone] : 'Toda la EMT está en la zona A.'),
-    metro && bus ? el('p', '', `Combina metro y bus: el sencillo de metro y la TuiN no sirven en el bus. ${changes > 1 ? 'Con SUMA solo es gratis un transbordo; los demás pueden gastar otro viaje.' : 'Con SUMA vale el mismo viaje si cambias antes de 90 minutos.'}`) : null,
-    metro && !bus ? el('p', 'muted', 'Con TuiN no hay que elegir zona: vale para todo el metro y el tranvía.') : null,
-    metro ? btn('Ver las zonas en el plano', () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, metro ? link : null, btn('Cerrar', () => dialog.close())].filter(Boolean));
+  dialog.setAttribute('aria-label', tr`Zona ${zoneName(zone)}`);
+  dialog.append(...[el('h2', '', tr`Zona ${zoneName(zone)}`), el('p', '', metro ? ZONE_TEXT[zone] : tr`Toda la EMT está en la zona A.`),
+    metro && bus ? el('p', '', `${tr`Combina metro y bus: el sencillo de metro y la TuiN no sirven en el bus.`} ${changes > 1 ? tr`Con SUMA solo es gratis un transbordo; los demás pueden gastar otro viaje.` : tr`Con SUMA vale el mismo viaje si cambias antes de 90 minutos.`}`) : null,
+    metro && !bus ? el('p', 'muted', tr`Con TuiN no hay que elegir zona: vale para todo el metro y el tranvía.`) : null,
+    metro ? btn(tr`Ver las zonas en el plano`, () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, metro ? link : null, btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -623,25 +616,25 @@ function planCard(p, target = trip.to, origin = trip.from) {
   const first = rides[0];
   const chain = el('div', 'chain');
   rides.forEach((l, i) => chain.append(...(i ? ['→'] : []), badge(l.mode, l.line)));
-  chain.append(el('span', 'muted', rides.length === 1 ? 'Sin transbordo' : `${rides.length - 1} ${rides.length === 2 ? 'transbordo' : 'transbordos'}`));
+  chain.append(el('span', 'muted', rides.length === 1 ? tr`Sin transbordo` : `${rides.length - 1} ${rides.length === 2 ? tr`transbordo` : tr`transbordos`}`));
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
   const later = p.base != null; // para otra hora: se dice cuándo, no cuánto falta
   const last = p.legs.at(-1);
   if (walk) chain.prepend(onFootMark(walk), '→');
   if (last.mode === 'walk') chain.lastChild.before('→', onFootMark(last.min));
   const zone = zones && zoneOf(p, zones);
-  if (zone) chain.append(btn(`Zona ${zone}`, () => openZone(zone, rides), 'zone', `Billete de zona ${zone}: ver por qué`));
+  if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
   return el('article', 'card',
-    el('div', 'top', el('h2', 'leaves', ...leaving(p)), el('div', 'when', later ? `Llegas ${hhmm(p.base + p.arrive)}` : p.confirmed ? `Llegas ~${clock(p.arrive)}` : `~${p.arrive} min o más`)),
+    el('div', 'top', el('h2', 'leaves', ...leaving(p)), el('div', 'when', later ? tr`Llegas ${hhmm(p.base + p.arrive)}` : p.confirmed ? tr`Llegas ~${clock(p.arrive)}` : tr`~${p.arrive} min o más`)),
     chain, el('ol', 'steps', ...p.legs.map((l) => step(l, target))),
-    !later && p.confirmed && rides.every((l) => l.time) ? btn('Iniciar trayecto', (e) => startTrip(e.target, p, origin, target), 'go') : null);
+    !later && p.confirmed && rides.every((l) => l.time) ? btn(tr`Iniciar trayecto`, (e) => startTrip(e.target, p, origin, target), 'go') : null);
 }
 async function startTrip(b, p, from, to) {
   b.disabled = true;
   try {
     const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
     follow.start(buildNodes(p, from, to, rides), to.name);
-  } catch { b.textContent = 'No se ha podido iniciar. Reintentar'; }
+  } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
 }
 function renderTrip() {
@@ -662,7 +655,7 @@ async function findPlans(from, to, mode, onPart) {
     mode === 'metro' ? [] : place(() => (offline() ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
     mode === 'both' ? place(() => planCombined(from, to, stops)) : [],
   ].map(async (p, i) => { got[i] = await p; if (got[i].length) onPart?.(join()); }));
-  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && 'metro con bus'].filter(Boolean);
+  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && tr`metro con bus`].filter(Boolean);
   return { plans: join(), failed };
 }
 /** Para los favoritos: lo que haya a los 4 segundos o, si aún no hay nada, lo primero que llegue. */
@@ -678,40 +671,42 @@ async function calculate() {
   usualToggle();
   const run = ++planRun;
   const status = $('#tripStatus');
-  if (!trip.from || !trip.to) { status.textContent = trip.from || trip.to || !usuals.length ? 'Elige origen y destino de la lista.' : ''; return; }
-  if (key(trip.from) === key(trip.to)) { status.textContent = 'El origen y el destino son la misma parada.'; return; }
-  if (!stops.length) { status.textContent = 'Cargando paradas…'; return; }
+  if (!trip.from || !trip.to) { status.textContent = trip.from || trip.to || !usuals.length ? tr`Elige origen y destino de la lista.` : ''; return; }
+  if (key(trip.from) === key(trip.to)) { status.textContent = tr`El origen y el destino son la misma parada.`; return; }
+  if (!stops.length) { status.textContent = tr`Cargando paradas…`; return; }
   const [from, to] = [trip.from, trip.to].map((s) => find(s.kind, s.id) ?? s);
-  if (!$('#plans').children.length) status.textContent = 'Calculando…';
+  if (!$('#plans').children.length) status.textContent = tr`Calculando…`;
   const hasPlace = [from, to].every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const mode = trip.mode ?? 'both';
   const other = chosenTime();
   if (other) {
-    const day = other.date === valenciaNow().date ? 'hoy' : `el ${dayName(other.date, { weekday: 'long', day: 'numeric', month: 'long' })}`;
-    const what = `${other.arrive ? 'Llegando antes de las' : 'Saliendo desde las'} ${hhmm(other.minute)} de ${day}`.replace(' de el ', ' del ');
+    const at = hhmm(other.minute);
+    const day = other.date !== valenciaNow().date && dayName(other.date, { weekday: 'long', day: 'numeric', month: 'long' });
+    const what = other.arrive ? (day ? tr`Llegando antes de las ${at} del ${day}` : tr`Llegando antes de las ${at} de hoy`)
+      : day ? tr`Saliendo desde las ${at} del ${day}` : tr`Saliendo desde las ${at} de hoy`;
     let found = [];
     const now = valenciaNow();
-    let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? 'Esa hora ya ha pasado.' : '';
-    if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? 'Todavía no hay horario publicado para ese día.' : 'No se han podido calcular los viajes.'; }
+    let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? tr`Esa hora ya ha pasado.` : '';
+    if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
     if (run !== planRun) return;
     $('#plans').replaceChildren(...found.map((p) => planCard(p, to, from)));
-    status.textContent = [problem || (found.length ? `${what}, según el horario previsto.` : `${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date)].filter(Boolean).join(' ');
+    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date)].filter(Boolean).join(' ');
     return;
   }
   const fresh = !$('#plans').children.length; // al refrescar se deja lo de antes hasta tenerlo todo
   const { plans, failed } = await findPlans(from, to, mode, (part) => {
     if (run !== planRun || !fresh) return;
     $('#plans').replaceChildren(...part.map((p) => planCard(p, to, from)));
-    status.textContent = 'Buscando más opciones…';
+    status.textContent = tr`Buscando más opciones…`;
   });
   if (run !== planRun) return;
   $('#plans').replaceChildren(...plans.map((p) => planCard(p, to, from)));
   const onFoot = hasPlace ? walkMinutes(metres(from, to)) : Infinity;
   status.textContent = [
-    plans.length ? (offline() ? 'Sin conexión, horario previsto.' : `Actualizado a las ${clock(0)}.`) : failed.length ? '' : `No se han encontrado viajes${mode === 'both' ? '' : ` solo en ${mode}`} ahora mismo.${mode === 'both' ? '' : ' Prueba con Metro y bus.'}`,
+    plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode} ahora mismo. Prueba con Metro y bus.`,
     mode !== 'bus' && nightNote(valenciaNow().date),
-    onFoot <= 30 ? `Andando son unos ${onFoot} min.` : '',
-    failed.length ? `No se han podido consultar las combinaciones de ${failed.join(' ni de ')}.` : '',
+    onFoot <= 30 ? tr`Andando son unos ${onFoot} min.` : '',
+    failed.length ? tr`No se han podido consultar las combinaciones de ${failed.join(tr` ni de `)}.` : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -723,7 +718,7 @@ const follow = createFollow({ $, el, btn, badge, onChange: () => ongoing() });
 function ongoing() {
   const on = follow.active();
   $('#ongoing').hidden = !on || view === 'follow';
-  if (on) $('#ongoing').textContent = `Trayecto en marcha hacia ${on.to}`;
+  if (on) $('#ongoing').textContent = tr`Trayecto en marcha hacia ${on.to}`;
 }
 
 /* Plano del metro */
@@ -799,7 +794,7 @@ async function keepCopy() {
   if (offline()) return;
   const sw = navigator.serviceWorker;
   if (!sw.controller) await new Promise((ok) => { sw.addEventListener('controllerchange', ok, { once: true }); });
-  const files = [...appFiles(), 'manifest.webmanifest', 'icon-192.png', 'icon.svg?v=2'];
+  const files = [...appFiles(), 'manifest.webmanifest', 'icon-192.png', 'icon.svg?v=2', 'idioma-ca.js', 'idioma-en.js'];
   const kept = new Set();
   for (const net of ['metro', 'bus']) {
     const { days } = await (await fetch(`horarios/${net}/dias.json`)).json();
@@ -831,4 +826,4 @@ loadStops((list) => {
   favs = favs.map((f) => stops.find((s) => key(s) === key(f)) ?? f);
   const typing = document.activeElement?.matches('input');
   if (!typing) route();
-}).catch(() => { $('#listStatus').textContent = 'No se ha podido cargar el listado de paradas. Recarga la página para reintentarlo.'; });
+}).catch(() => { $('#listStatus').textContent = tr`No se ha podido cargar el listado de paradas. Recarga la página para reintentarlo.`; });

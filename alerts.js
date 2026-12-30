@@ -1,6 +1,7 @@
 // Avisos que afectan a una parada: cortes, desvíos y paradas suprimidas vigentes ahora.
 import { LIVE_API } from './sources.js';
 import { valenciaNow, addDays } from './timetable.js';
+import { tr, lang } from './i18n.js';
 
 const EMT = 'https://www.emtvalencia.es/wp/wp-json/endpoint/estado-servicio';
 const KEEP = 5 * 60000;
@@ -18,22 +19,23 @@ const clock = (t) => t.padStart(5, '0');
 function readEmt(list) {
   return list.filter((x) => x.clase === 'incidencia').map((x) => {
     const c = x.contenido?.find((k) => k.idioma === 'es') ?? x.contenido?.[0] ?? {};
+    const mine = x.contenido?.find((k) => k.idioma === lang) ?? c; // lo que se enseña; las horas y paradas se leen del español
     const detail = plain(c.textoHTML);
     const from = String(x.f_inicioVigencia ?? '').slice(0, 10);
     const to = String(x.f_finVigencia ?? '').slice(0, 10);
     const between = detail.match(/entre las (\d{1,2}:\d\d) y las (\d{1,2}:\d\d)/i);
     const since = detail.match(/a partir de las (\d{1,2}:\d\d)/i);
     return {
-      title: plain(c.titulo).replace(/\.$/, ''), detail, all: `${detail} ${plain(c.textoLargoHTML)}`, lines: x.lineas ?? [],
+      title: plain(mine.titulo || c.titulo).replace(/\.$/, ''), detail: plain(mine.textoHTML || c.textoHTML), all: `${detail} ${plain(c.textoLargoHTML)}`, lines: x.lineas ?? [],
       from, to: to && to < from ? from : to, // algún aviso trae el final antes que el principio: vale el primer día
       hours: between ? [clock(between[1]), clock(between[2])] : since ? [clock(since[1]), ''] : null,
-      url: /^https:\/\/www\.emtvalencia\.es\//.test(c.urlEnlace) ? c.urlEnlace : '',
+      url: /^https:\/\/www\.emtvalencia\.es\//.test(mine.urlEnlace || c.urlEnlace) ? mine.urlEnlace || c.urlEnlace : '',
     };
   }).filter((a) => a.title && a.from);
 }
 const ask = {
   bus: async () => readEmt(await json(EMT)),
-  metro: async () => (await json(`${LIVE_API}/api/avisos`)).alerts.map((a) => ({ ...a, now: true, detail: '', url: 'https://www.metrovalencia.es/es/avisos-e-incidencias/' })),
+  metro: async () => (await json(`${LIVE_API}/api/avisos${lang === 'es' ? '' : `?lang=${lang}`}`)).alerts.map((a) => ({ ...a, now: true, detail: '', url: `https://www.metrovalencia.es/${{ es: 'es/avisos-e-incidencias', ca: 'ca/avisos-i-incidencies', en: 'en/service-updates' }[lang]}/` })),
 };
 function load(kind) {
   if (!(kept.get(kind)?.until > Date.now())) {
@@ -67,8 +69,8 @@ export async function alertsFor(stop, now = valenciaNow()) {
   }).sort((a, b) => b.here - a.here);
 }
 export function when(a) {
-  if (a.now) return 'Ahora';
+  if (a.now) return tr`Ahora`;
   const { date } = valenciaNow();
   if (a.to !== a.from || a.from !== date) return '';
-  return a.hours ? (a.hours[1] ? `Hoy de ${a.hours[0]} a ${a.hours[1]}` : `Hoy desde las ${a.hours[0]}`) : 'Hoy';
+  return a.hours ? (a.hours[1] ? tr`Hoy de ${a.hours[0]} a ${a.hours[1]}` : tr`Hoy desde las ${a.hours[0]}`) : tr`Hoy`;
 }

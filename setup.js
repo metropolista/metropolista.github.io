@@ -1,6 +1,7 @@
 // Paradas cerca de un sitio, o propuestas desde un enlace, para elegir las favoritas.
 import { metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
+import { tr } from './i18n.js';
 
 const LIMITS = { metro: { first: 3, more: 4, max: 2000 }, bus: { first: 4, more: 6, max: 800 } };
 
@@ -23,7 +24,7 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
   const chosen = new Map([...favs, ...proposed].map((s) => [key(s), s]));
   const dialog = el('dialog', 'days setup');
   dialog.setAttribute('aria-labelledby', 'setupTitle');
-  const title = el('h2', '', at ? `Paradas cerca de ${at.here ? 'ti' : at.name}` : 'Paradas propuestas');
+  const title = el('h2', '', at?.here ? tr`Paradas cerca de ti` : at ? tr`Paradas cerca de ${at.name}` : tr`Paradas propuestas`);
   title.id = 'setupTitle';
   const places = el('div', 'places');
   const save = button('', 'main', () => {
@@ -35,7 +36,7 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
     const added = [...chosen.keys()].filter((k) => !favs.some((f) => key(f) === k)).length;
     const removed = favs.some((f) => !chosen.has(key(f)));
     save.disabled = !added && !removed;
-    save.textContent = removed ? 'Guardar cambios' : added ? `Añadir ${added} ${added === 1 ? 'parada' : 'paradas'}` : 'Marca alguna';
+    save.textContent = removed ? tr`Guardar cambios` : added ? added === 1 ? tr`Añadir 1 parada` : tr`Añadir ${added} paradas` : tr`Marca alguna`;
   };
 
   function option(s, detail) {
@@ -53,19 +54,19 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
     const near = stops.filter((s) => s.kind === kind && Number.isFinite(s.lat)).map((s) => ({ s, m: metres(at, s) })).filter((x) => x.m <= max).sort((a, b) => a.m - b.m);
     const list = el('ul');
     let shown = 0;
-    const next = button('Ver más', 'more', () => add(more));
+    const next = button(tr`Ver más`, 'more', () => add(more));
     const add = (n) => {
-      list.append(...near.slice(shown, shown + n).map(({ s, m }) => option(s, `${Math.max(1, walkMinutes(m))} min andando`)));
+      list.append(...near.slice(shown, shown + n).map(({ s, m }) => option(s, tr`${Math.max(1, walkMinutes(m))} min andando`)));
       shown += n;
       next.hidden = shown >= near.length;
     };
     add(first);
-    return el('div', '', el('h3', '', kind === 'metro' ? 'Metro' : 'Bus'), near.length ? list : el('p', 'muted', `No hay ${kind === 'metro' ? 'metro' : 'bus'} cerca.`), next);
+    return el('div', '', el('h3', '', kind === 'metro' ? 'Metro' : 'Bus'), near.length ? list : el('p', 'muted', kind === 'metro' ? tr`No hay metro cerca.` : tr`No hay bus cerca.`), next);
   }
   if (at) places.append(group('metro'), group('bus'));
   if (proposed.length) places.append(el('section', '', el('ul', '', ...proposed.map((s) => option(s)))));
   count();
-  dialog.append(title, places, el('div', 'actions', save, button('Cancelar', '', () => dialog.close())));
+  dialog.append(title, places, el('div', 'actions', save, button(tr`Cancelar`, '', () => dialog.close())));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
