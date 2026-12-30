@@ -57,6 +57,9 @@ const clock = (m) => {
 
 const sections = { home: '#/', trip: '#/ir', near: '#/cerca' }; // secciones del menú
 let stops = [];
+// El recuadro que marca el control activo es para quien usa el teclado; tras un toque sobra, y algunos navegadores lo dejan puesto.
+addEventListener('pointerdown', () => { document.documentElement.dataset.touch = ''; }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Tab' || (/^(Arrow|Home|End|Page|Enter|Escape| )/.test(e.key) && !e.target.matches?.('input[type=search]'))) delete document.documentElement.dataset.touch; }, true);
 /* Favoritos traídos de la dirección anterior: #/traer/<lo guardado>. Solo si aquí no hay nada, para no pisarlo. */
 if (location.hash.startsWith('#/traer/')) {
   let next = './';

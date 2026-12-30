@@ -18,6 +18,7 @@ header button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-wi
 .tag{font-size:.75rem;font-weight:400;letter-spacing:.3px;color:var(--muted)}
 button.main{background:var(--btn);color:var(--onbtn);border-color:var(--btn);font-weight:600}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[data-touch] :focus-visible:not(input[type=search]){outline:0}
 label{display:block;font-size:.875rem;color:var(--muted);margin-bottom:4px}
 input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px}
 .results{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
@@ -206,7 +207,7 @@ nav{z-index:3}
 .planStops text{fill:var(--ink);font-size:15px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.planStops .main text{font-weight:700}
 .far .planStops g:not(.main) :not(.hit){display:none}.far .planLines path{stroke-width:9}.far .main text{font-size:var(--big)}
 .planStops .z{display:none;fill:var(--more);font-weight:700}.zones .z{display:inline}
-.planStops g:focus{outline:0}.planStops g:focus-visible .hit{fill:color-mix(in srgb,var(--accent) 45%,transparent)}
+.planStops g:focus{outline:0}html:not([data-touch]) .planStops g:focus-visible .hit{fill:color-mix(in srgb,var(--accent) 45%,transparent)}
 .far .planWalk{display:none}
 .leaves small,.usualLine strong small{display:block;font-size:.8125rem;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.runHead h2{flex:1;min-width:0}
 .usualLine .badge{flex:none}
