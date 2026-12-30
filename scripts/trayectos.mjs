@@ -11,7 +11,7 @@ const at = (name) => stops.find((s) => s.name === name);
 // Trayectos con un cambio cómodo dentro de una estación: nunca deben proponer salir a la calle.
 const INSIDE = [['Machado', 'Patraix'], ['Patraix', 'Machado'], ['Facultats - Manuel Broseta', 'Jesús'], ['Jesús', 'Facultats - Manuel Broseta'], ['Mislata', 'Safranar'], ['Campanar', 'Amistat']];
 // Aquí no hay más remedio que ir andando de una estación a otra.
-const OUTSIDE = [['Campanar', 'Oceanogràfic'], ['Mislata', 'Russafa']];
+const OUTSIDE = [['Campanar', 'Oceanogràfic'], ['Mislata', 'Moreres']];
 const outside = (p) => p.legs.slice(1, -1).some((l) => l.mode === 'walk');
 const { date } = valenciaNow();
 let bad = 0;

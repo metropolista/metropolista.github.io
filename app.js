@@ -18,7 +18,8 @@ import { planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
-import { tr, lang } from './i18n.js';
+import { tr, lang, locale } from './i18n.js';
+import { changesAt } from './cambios.js';
 import { openSettings, setTheme } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
@@ -695,8 +696,9 @@ function planCard(p, target = trip.to, origin = trip.from) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const first = rides[0];
   const chain = el('div', 'chain');
+  const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
   rides.forEach((l, i) => chain.append(...(i ? ['→'] : []), badge(l.mode, l.line)));
-  chain.append(el('span', 'muted', rides.length === 1 ? tr`Sin transbordo` : `${rides.length - 1} ${rides.length === 2 ? tr`transbordo` : tr`transbordos`}`));
+  chain.append(el('span', 'muted', changes.length ? tr`Transbordo en ${new Intl.ListFormat(locale).format(changes)}` : tr`Sin transbordo`));
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
   const later = p.base != null; // para otra hora: se dice cuándo, no cuánto falta
   const last = p.legs.at(-1);

@@ -3,6 +3,7 @@
 import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightNote, dayName, dayDiff, hhmm } from '../timetable.js';
 import { fetchMetroLive } from '../sources.js';
 import { planCombined } from '../combine.js';
+import { changesAt } from '../cambios.js';
 import { metres, walkMinutes } from '../planner.js';
 import { writeLink } from '../enlace.js';
 import { addressAt, findAddress, searchPlaces } from '../places.js';
@@ -278,7 +279,7 @@ const run = {
       const start = minute + rides(p)[0].dep - first;
       const wait = start - nowAt <= 90 ? ` (${start <= nowAt ? 'ya' : `en ${start - nowAt} min`})` : '';
       const n = rides(p).length - 1;
-      return [`Opción ${i + 1}: sal a las ${hhmm(start)}${wait}, llegas hacia las ${hhmm(minute + p.arrive)}, ${n ? `${n} ${n > 1 ? 'transbordos' : 'transbordo'}` : 'sin transbordo'}.`,
+      return [`Opción ${i + 1}: sal a las ${hhmm(start)}${wait}, llegas hacia las ${hhmm(minute + p.arrive)}, ${n ? `transbordo en ${new Intl.ListFormat('es').format(changesAt(p))}` : 'sin transbordo'}.`,
         ...p.legs.map((l) => (l.mode === 'walk' ? `- Anda ${l.min} min hasta ${l.toName}`
           : `- ${l.time} ${l.mode === 'metro' ? 'Metro' : 'Bus'} línea ${l.line} dirección ${l.dest}${l.live ? ' (en directo)' : ''}: de ${l.fromName}${l.stopId ? ` (parada ${l.stopId})` : ''} a ${l.toName}, ${l.min} min`))].join('\n');
     });

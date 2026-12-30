@@ -59,13 +59,14 @@ function network(routes, stops) {
 }
 
 const tripsAt = (net, r) => net.late?.get(r) ?? r.trips; // con los retrasos en directo, si los hay
+const margin = (r, k, walked) => (walked && inOut(r, k) ? 1 : slack[r.net]); // al entrar de la calle, llegar al andén ya va contado aparte
 const inOut = (r, k) => gate(r.net, k.slice(k.indexOf(':') + 1), r.line);
 
 /**
  * Mejor viaje para cada número de trayectos. `access` y `egress`: [parada, minutos andando].
- * `calm`: evita andar aunque se llegue algo más tarde. `ban`: estaciones en las que no se cambia.
+ * `calm`: evita andar al final aunque se llegue algo más tarde. `inside`: no sale a la calle para cambiar de metro a metro. `ban`: estaciones en las que no se cambia.
  */
-export function search(net, access, egress, start, { calm = false, ban = null } = {}) {
+export function search(net, access, egress, start, { calm = false, inside = false, ban = null } = {}) {
   // Cada etiqueta: { t: llegada, ready: hora a la que se puede subir, leg, walk, prev }
   let marked = new Map(access.map(([k, walk]) => [k, { t: start + walk, walk, prev: null, leg: null }]));
   const best = new Map([...marked].map(([k, l]) => [k, l.t]));
@@ -91,7 +92,7 @@ export function search(net, access, egress, start, { calm = false, ban = null } 
         const label = marked.get(k);
         if (!label) continue;
         if (ban && label.leg && ban.has(k)) continue;
-        const ready = label.t + (label.leg ? slack[r.net] : 0) + (label.walk ? inOut(r, k) : 0);
+        const ready = label.t + (label.leg ? margin(r, k, label.walk) : 0) + (label.walk ? inOut(r, k) : 0);
         let next = null;
         for (const x of tripsAt(net, r)) if (x.at + x.times[i] >= ready && (!next || x.at + x.times[i] < next.at + next.times[i])) next = x;
         if (next && (!trip || next.at + next.times[i] < trip.at + trip.times[i])) { trip = next; from = { i, label }; }
@@ -106,7 +107,7 @@ export function search(net, access, egress, start, { calm = false, ban = null } 
     if (end) plans.push({ ...unwind(net, end.l), arrive: end.l.t + end.walk, egress: end.walk });
     marked = new Map(reached);
     for (const [k, l] of reached) for (const [o, w] of net.changes(k)) {
-      if (calm && k.startsWith('metro') && o.startsWith('metro')) continue;
+      if (inside && k.startsWith('metro') && o.startsWith('metro')) continue;
       const walk = w + inOut(l.leg.r, k);
       const t = l.t + walk;
       if (t < (best.get(o) ?? Infinity) && t < goal) { best.set(o, t); marked.set(o, { t, walk, leg: l.leg, prev: l.prev }); }
@@ -126,7 +127,7 @@ function unwind(net, label) {
   for (let i = rides.length - 2; i >= 0; i--) {
     const { r, from, to, walkAfter } = rides[i];
     const n = rides[i + 1];
-    const limit = n.trip.at + n.trip.times[n.from] - slack[n.r.net] - walkAfter;
+    const limit = n.trip.at + n.trip.times[n.from] - margin(n.r, n.r.stops[n.from], walkAfter) - walkAfter;
     for (const x of tripsAt(net, r)) if (x.at + x.times[to] <= limit && x.at + x.times[from] > rides[i].trip.at + rides[i].trip.times[from]) rides[i].trip = x;
   }
   for (let i = 0; i < rides.length - 1; i++) settle(rides[i], rides[i + 1]);
@@ -240,9 +241,9 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
     if (!fast.length) return fast;
     const least = Math.min(...access.map(([, walk]) => walk));
     const close = access.filter(([, walk]) => walk <= least + 8);
-    const calm = search(net, close, egress, t, { calm: true });
+    const calm = [...search(net, close, egress, t, { calm: true }), ...search(net, close, egress, t, { calm: true, inside: true })];
     const hubs = new Set([...fast, ...calm].flatMap((p) => p.rides.slice(0, -1).map((x) => x.r.stops[x.to])).filter((k) => k.startsWith('metro')));
-    const all = [...fast, ...calm, ...(hubs.size ? search(net, close, egress, t, { calm: true, ban: hubs }) : [])];
+    const all = [...fast, ...calm, ...(hubs.size ? search(net, close, egress, t, { calm: true, inside: true, ban: hubs }) : [])];
     return arriveBy == null ? all.filter((p) => p.arrive <= fast.at(-1).arrive + 30) : all;
   };
   /** Una salida tras otra desde el minuto `t`, sin saltarse ninguna, mientras `more` lo pida. */
@@ -297,7 +298,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       if (boards(head) + late < minute + p.access) return null; // ya no se llega a cogerlo
       const next = rides[1];
       if (!next) arrive += late;
-      else if (leaves(head) + late + head.walkAfter + slack[next.r.net] > boards(next)) {
+      else if (leaves(head) + late + head.walkAfter + margin(next.r, next.r.stops[next.from], head.walkAfter) > boards(next)) {
         // Con el retraso se pierde el enlace: se recalcula desde ahí.
         const at = head.r.stops[head.to];
         const other = search(net, [[at, slack.metro], ...net.changes(at).map(([k, w]) => [k, w + slack.bus])], egress, leaves(head) + late)[0];

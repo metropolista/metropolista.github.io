@@ -10,7 +10,7 @@ export const WALKS = [['190', '71', 4], ['190', '108', 4], ['108', '71', 7], ['2
 // Estaciones bajo tierra, según los túneles de OpenStreetMap (30-12-2026). Una nueva se añade a mano.
 const UNDERGROUND = new Set('108 120 121 122 123 177 178 179 180 181 182 190 191 192 107 21 22 23 24 25 26 27 28 41 42 56 66 67 68 69 70 71 73 74 75 76 79'.split(' '));
 const STREET = new Set(['4', '6', '8']); // tranvías: en Benimaclet y Marítim paran en la calle
-const GATE = 2; // minutos entre la calle y el andén. Es una estimación: Metrovalencia no publica este dato
+const GATE = 3; // minutos entre la calle y el andén. Es una estimación: Metrovalencia no publica este dato
 /** Minutos para entrar o salir de una estación. */
 export const gate = (net, id, line) => (net === 'metro' && UNDERGROUND.has(id) && !STREET.has(line) ? GATE : 0);
 
@@ -19,11 +19,20 @@ const CHANGE = 4;
 const SAME_TRACK = 3;
 const MISS = 0.2; // parte que cuenta de lo que se tardaría de más si se pierde el enlace
 export const changeCost = (same) => (same ? SAME_TRACK : CHANGE);
-/** Incomodidad de un viaje, en minutos. Andar cuenta el doble que ir sentado: una vez en la hora de llegada y otra aquí. */
+/**
+ * Incomodidad de un viaje, en minutos. Andar cuenta el doble que ir sentado: una vez en la hora de llegada y otra aquí.
+ * Al cambiar entre metro y bus, o entre buses, siempre se va por la calle: ese rato solo cuenta en la hora de llegada.
+ */
 export function burden(p) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
-  return p.legs.reduce((t, l) => t + (l.mode === 'walk' ? l.min : 0), 0)
+  return p.legs.reduce((t, l, i) => t + (l.mode === 'walk' && !needed(p.legs[i - 1], p.legs[i + 1]) ? l.min : 0), 0)
     + rides.slice(1).reduce((t, l) => t + changeCost(l.same), 0) + MISS * (p.risk ?? 0);
+}
+const needed = (a, b) => !!a && !!b && (a.mode === 'bus' || b.mode === 'bus');
+/** Dónde se cambia: la estación o parada en la que se baja; entre metro y bus, la estación. `nameOf` da el nombre de un extremo ('from' o 'to'). */
+export function changesAt(p, nameOf = (l, side) => l[`${side}Name`]) {
+  const rides = p.legs.filter((l) => l.mode !== 'walk');
+  return rides.slice(1).map((l, i) => (rides[i].mode === 'bus' && l.mode === 'metro' ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
 }
 /** Para ordenar viajes: el menor es el que más conviene. */
 export const effort = (p) => p.arrive + burden(p);
