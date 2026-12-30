@@ -249,3 +249,9 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .import .clash{display:grid;gap:4px;padding:10px 2px;border-top:1px solid var(--line)}.import li.clash:first-child{border:0}.import .clash select{margin:4px 0 0;width:100%;min-height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px}
 .import .room{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}
 #savedNote{margin-bottom:12px}
+.speakable{position:relative}.speakable input{padding-right:52px}.speakable input::-webkit-search-cancel-button{display:none}
+.speakable button{position:absolute;right:0;top:0;width:48px;height:100%;padding:0;border:0;background:none;display:grid;place-items:center;color:var(--more)}.speakable .wipe{color:var(--muted)}
+.speakable svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.speakable input:placeholder-shown~.wipe,.speakable:not(.listening) input:not(:placeholder-shown)~.mic,.speakable.listening .wipe{display:none}
+.listening input{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.listening .mic{color:var(--accent);animation:hear 1.2s ease-in-out infinite}
+@keyframes hear{50%{opacity:.35}}@media (prefers-reduced-motion:reduce){.listening .mic{animation:none}}

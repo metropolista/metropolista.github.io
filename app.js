@@ -5,6 +5,7 @@ import { fetchDepartures, fetchMetroLive, LIVE_API, loadStops, valenciaSeconds }
 import { openSetup } from './setup.js';
 import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './places.js';
 import { createNear } from './near.js';
+import { addVoice } from './voz.js';
 import { buildNodes, createFollow } from './follow.js';
 import { alertsFor, when as alertWhen } from './alerts.js';
 import { checkTrips, createAccess } from './access.js';
@@ -549,6 +550,8 @@ for (const end of ['from', 'to']) {
     (s) => { trip[end] = s; saveTrip(); renderTrip(); },
     () => { delete trip[end]; planRun++; $('#plans').replaceChildren(); $('#tripStatus').textContent = ''; },
     true);
+  const out = $(`#${end}`).closest('.field').querySelector('.results');
+  addVoice($(`#${end}`), (text) => { out.replaceChildren(el('li', '', el('p', 'muted', text))); out.hidden = !text; });
 }
 $('#mode').value = trip.mode ?? 'both';
 $('#mode').onchange = (e) => { trip.mode = e.target.value; saveTrip(); $('#plans').replaceChildren(); calculate(); };

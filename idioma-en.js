@@ -451,5 +451,14 @@ window.IDIOMA.texts = {
   "¿Dónde estás?": "Where are you?",
   "¿SUMA 10 o TuiN?": "SUMA 10 or TuiN?",
   "← Volver a Metropolista": "← Back to Metropolista",
-  "⇅ Intercambiar": "⇅ Swap"
+  "⇅ Intercambiar": "⇅ Swap",
+  "Borrar {}": "Clear {}",
+  "Dictado por voz:": "Voice input:",
+  "Dictar {}": "Dictate {}",
+  "El dictado no funciona ahora. Puedes escribirlo.": "Voice input isn’t working right now. You can type instead.",
+  "No se encuentra ningún micrófono.": "No microphone found.",
+  "No se ha oído nada. Prueba otra vez.": "Nothing was heard. Try again.",
+  "Sin permiso para el micrófono. Puedes escribirlo.": "No microphone permission. You can type instead.",
+  "Te escucho…": "Listening…",
+  "solo si pulsas el micrófono de origen o destino, tu navegador convierte lo que dices en texto. En Chrome, para hacerlo, el audio va a Google. Metropolista no recibe ni guarda la grabación, solo el texto.": "only if you tap the microphone for the start or destination, your browser turns what you say into text. In Chrome, the audio goes to Google to do this. Metropolista does not receive or store the recording, only the text."
 };
