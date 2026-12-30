@@ -203,8 +203,9 @@ nav{z-index:3}
 .planLines path{fill:none;stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}.planLines .off{opacity:.13}.planLines .planWalk{stroke:var(--muted);stroke-width:3;stroke-dasharray:1 7}
 .planStops g{cursor:pointer}.planStops .off{opacity:.12;pointer-events:none}.planStops .hit{fill:transparent}
 .planStops .hub{fill:var(--card);stroke:var(--ink);stroke-width:4}.dotEdge,.planStops .dot{fill:none;stroke-linecap:round}.dotEdge{stroke:var(--ink);stroke-width:11}.planStops .dot{stroke:var(--card);stroke-width:6}
-.planStops text{fill:var(--ink);font-size:15px;paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round}.planStops .main text{font-weight:700}
-.far .planStops g:not(.main) :not(.hit){display:none}.far .planLines path{stroke-width:9}.far .main text{font-size:var(--big)}
+.planStops text{fill:var(--ink);font-size:var(--font);paint-order:stroke;stroke:var(--card);stroke-width:var(--halo);stroke-linejoin:round}.planStops .main>text{font-weight:700}.planStops g[data-id]:not(.named)>text,.planStops g[data-id]:not(.numbered)>.nums{display:none}
+.planStops .nums text{font-size:10.5px;font-weight:700;text-anchor:middle;stroke:none}
+.far .planStops g[data-id]:not(.named)>:not(.hit){display:none}.far .planLines path{stroke-width:9}.planStage .some .planStops g[data-id]:not(.off)>.dot,.planStage .some .planStops g[data-id]:not(.off)>.dotEdge{display:inline}
 .planStops .z{display:none;fill:var(--more);font-weight:700}.zones .z{display:inline}
 .planStops g:focus{outline:0}html:not([data-touch]) .planStops g:focus-visible .hit{fill:color-mix(in srgb,var(--accent) 45%,transparent)}
 .far .planWalk{display:none}
