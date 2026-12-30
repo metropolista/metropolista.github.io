@@ -105,10 +105,10 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   let half = 8; // filas a cada lado
   const reach = () => Math.min(maxTop(), 2 * half * ROW);
   const clampFrom = (y) => Math.min(maxTop() - reach(), Math.max(0, y));
-  /** Centra el tramo en lo que se ve: unas dos horas antes y después, entre 8 y 40 salidas. */
+  /** Centra el tramo en lo que se ve: como mucho una hora antes y después, y pocas salidas, para que el dedo mueva la lista despacio. */
   function centre() {
     const at = deps[Math.min(deps.length - 1, Math.round(view.scrollTop / ROW))]?.at ?? 0;
-    half = Math.min(40, Math.max(8, Math.round(deps.filter((d) => Math.abs(d.at - at) <= 120).length / 2)));
+    half = Math.min(13, Math.max(5, Math.round(deps.filter((d) => Math.abs(d.at - at) <= 60).length / 2)));
     from = clampFrom(view.scrollTop - reach() / 2);
   }
   const thumbRange = () => Math.max(1, track.clientHeight - thumb.offsetHeight);
