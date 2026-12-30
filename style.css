@@ -76,8 +76,7 @@ nav a[aria-current]{color:var(--onbtn);background:var(--btn);font-weight:600}
 .live{font-size:.75rem;line-height:1.2;color:var(--accent);font-weight:600}
 @media (max-width:350px){.brand>svg{width:40px;height:40px}.name{font-size:1.15rem}.tag{font-size:.65rem;letter-spacing:0}}
 
-#refresh.busy svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
-@media (prefers-reduced-motion:reduce){#refresh.busy svg{animation:none;opacity:.5}}
+#planBtn[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
 .open{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .dots{font-weight:700;padding:8px 10px}
 .undo{display:flex;justify-content:space-between;align-items:center;gap:10px}

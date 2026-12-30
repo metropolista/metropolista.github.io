@@ -98,7 +98,7 @@ const isFav = (s) => favs.some((f) => key(f) === key(s));
 const saveFavs = () => store(FAV_KEY, favs);
 
 /* Ajustes */
-$('#settings').onclick = () => openSettings();
+$('#settings').onclick = () => openSettings({ update: updateApp });
 setTheme(document.documentElement.dataset.theme);
 
 /* Salidas */
@@ -875,8 +875,9 @@ function route() {
   }
   view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'tarjetas' ? 'cards' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
   for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan', 'cards']) $(`#${v}`).hidden = v !== view;
-  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/ir', cards: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/plano', cards: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.querySelectorAll('.results').forEach((r) => { r.hidden = true; });
+  $('#planBtn').setAttribute('aria-pressed', view === 'plan');
   boards = [];
   ongoing();
   document.body.classList.toggle('onPlan', view === 'plan' || view === 'cards');
@@ -910,19 +911,50 @@ const versionOf = async (file, cache) => {
 };
 const noteVersion = new Promise((ok) => { if (document.readyState === 'complete') ok(); else addEventListener('load', ok, { once: true }); })
   .then(() => Promise.allSettled(appFiles().map(async (f) => running.set(f, await versionOf(f, 'force-cache')))));
-/** Si hay una versión nueva, la descarga y recarga la página. */
-async function updateApp() {
+/** ¿Hay una versión nueva? Al preguntarlo queda descargada. */
+async function newVersion() {
   await noteVersion;
   const changed = await Promise.all([...running].map(async ([f, v]) => (await versionOf(f, 'no-cache')) !== v));
-  if (changed.includes(true)) location.reload();
+  return changed.includes(true);
 }
-$('#refresh').onclick = async () => {
-  const b = $('#refresh');
-  if (b.classList.contains('busy')) return;
-  b.classList.add('busy');
-  await Promise.allSettled([refresh(), updateApp()]); // sin conexión se queda la versión actual
-  b.classList.remove('busy');
-};
+/** Desde los ajustes: si hay una versión nueva, recarga la página. */
+async function updateApp() {
+  if (offline()) throw new Error('Sin conexión');
+  const found = await newVersion();
+  if (found) location.reload();
+  return found;
+}
+/* La app se actualiza sola al abrirla o al volver a ella, solo si no se pierde nada de lo que se está haciendo. Si ahora no puede ser, se deja para otro momento. */
+const UPDATED = 'actualizada'; // cuándo se recargó sola: así no se repite sin fin si algo no cuadra
+const PAUSE = 10 * 60000;
+let waiting = false; // hay versión nueva sin poner
+let lastCheck = 0;
+let used = false; // ya se ha tocado algo desde que se abrió o se volvió
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { used = true; }, true);
+function nothingToLose() {
+  if (used || document.hidden || follow.active() || document.querySelector('dialog[open], .listening')) return false;
+  if (document.activeElement?.matches('input, select, textarea') || [...document.querySelectorAll('.results')].some((r) => !r.hidden && r.offsetParent)) return false;
+  // Un viaje buscado se pierde al recargar si no queda guardado; la hora elegida y el destino de «Cerca de mí», siempre.
+  if ($('#when').value !== 'now' || $('#goal').value || $('#q').value) return false;
+  if ((trip.from || trip.to) && (usuals.length || trip.from?.here || trip.to?.here)) return false;
+  return ['home', 'stop', 'trip'].includes(view) && scrollY < 50;
+}
+function updateAlone() {
+  if (!waiting || !nothingToLose()) return;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(UPDATED)) < PAUSE) return;
+    sessionStorage.setItem(UPDATED, Date.now());
+  } catch { return; }
+  location.reload();
+}
+async function checkVersion() {
+  if (offline() || Date.now() - lastCheck < PAUSE) return;
+  lastCheck = Date.now();
+  waiting ||= await newVersion().catch(() => false);
+  updateAlone();
+}
+noteVersion.then(checkVersion);
+$('#planBtn').onclick = () => { location.hash = view === 'plan' ? load(LAST_KEY, '#/') : '#/plano'; };
 // Al volver la señal se piden los datos en directo sin esperar.
 for (const e of ['online', 'offline']) addEventListener(e, () => refresh());
 
@@ -954,7 +986,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; used = false; refresh(); updateAlone(); checkVersion(); });
 setInterval(() => { if (!document.hidden) refresh(); }, 30000);
 
 route();

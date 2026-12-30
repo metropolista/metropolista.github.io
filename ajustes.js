@@ -57,7 +57,23 @@ function section({ title, values, current, pick }) {
   return [head, row];
 }
 
-export function openSettings() {
+/** Botón «Actualizar app». `update` busca una versión nueva y, si la hay, recarga; si no, devuelve false. */
+function updateButton(update) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.setAttribute('aria-live', 'polite');
+  b.textContent = tr`Actualizar app`;
+  b.onclick = async () => {
+    if (b.getAttribute('aria-busy') === 'true') return;
+    b.setAttribute('aria-busy', 'true');
+    b.textContent = tr`Buscando…`;
+    b.textContent = await update().then((found) => (found ? tr`Actualizando…` : tr`Ya tienes la última versión`), () => tr`No se ha podido comprobar. Prueba con conexión.`);
+    b.removeAttribute('aria-busy');
+  };
+  return b;
+}
+
+export function openSettings({ update }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
   dialog.setAttribute('aria-label', tr`Ajustes`);
@@ -65,7 +81,7 @@ export function openSettings() {
   close.type = 'button';
   close.textContent = tr`Cerrar`;
   close.onclick = () => dialog.close();
-  dialog.append(placesSection(), ...options().flatMap(section), close);
+  dialog.append(placesSection(), ...options().flatMap(section), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
