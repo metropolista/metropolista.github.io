@@ -211,6 +211,5 @@ nav{z-index:3}
 .leaves small,.usualLine strong small{display:block;font-size:.8125rem;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.runHead h2{flex:1;min-width:0}
 .usualLine .badge{flex:none}
 .prefs h2:not(:first-child){margin-top:8px}
-.pick2{display:flex;gap:8px}.pick2 button{flex:1;min-width:0;font-weight:600}.pick2 [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
-#settings{font-weight:700}.pick2 .sign,#settings.sign{font-size:1.3rem;line-height:1}
+.choice{display:flex;gap:8px}.choice button{flex:1;min-width:0;font-weight:600}.choice [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
 @media (max-width:300px){.brand>svg{display:none}}

@@ -1,54 +1,63 @@
-// Idioma y tema, detrás de un solo botón de la cabecera.
+// Ajustes: la rueda de la cabecera. Para añadir una opción, otra entrada en `options`.
 import { closeOutside } from './dialog.js';
 import { tr, lang } from './i18n.js';
 
-// Con qué se reconoce cada idioma; el nombre completo, para los lectores de pantalla.
-const LANGS = [['ca', 'à', 'Valencià'], ['es', 'ñ', 'Español'], ['en', '&', 'English']];
-const SIGNS = LANGS.every(([, mark]) => mark.length === 1);
-const button = document.querySelector('#settings');
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
-
-button.textContent = LANGS.find(([id]) => id === lang)[1];
-button.classList.toggle('sign', SIGNS);
 
 export function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#faf7fd' : '#120e1f';
 }
 
-/** Fila de botones de los que solo hay uno elegido. `options`: [valor, texto, nombre completo]. */
-function choice(options, current, onPick, cls = '') {
+/** Cada opción: título, valores [valor, texto, nombre completo para lectores de pantalla], el actual y qué hacer al elegir otro. */
+const options = () => [
+  {
+    title: tr`Idioma`,
+    values: [['ca', 'Val', 'Valencià'], ['es', 'Esp', 'Español'], ['en', 'Eng', 'English']],
+    current: lang,
+    pick: (id) => { save('idioma', id); location.reload(); },
+  },
+  {
+    title: tr`Tema`,
+    values: [['dark', tr`Oscuro`], ['light', tr`Claro`]],
+    current: document.documentElement.dataset.theme,
+    pick: (theme) => { save('tema', theme); setTheme(theme); },
+  },
+];
+
+/** Título y fila de botones, de los que solo hay uno elegido. */
+function section({ title, values, current, pick }) {
+  const head = document.createElement('h2');
+  head.textContent = title;
   const row = document.createElement('div');
-  row.className = 'pick2';
-  row.append(...options.map(([value, text, name]) => {
+  row.className = 'choice';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', title);
+  row.append(...values.map(([value, text, name]) => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = cls;
     b.textContent = text;
     b.setAttribute('aria-pressed', value === current);
-    if (name) { b.setAttribute('aria-label', name); b.lang = value; }
+    if (name) b.setAttribute('aria-label', name);
     b.onclick = () => {
+      if (b.getAttribute('aria-pressed') === 'true') return;
       for (const x of row.children) x.setAttribute('aria-pressed', x === b);
-      onPick(value);
+      pick(value);
     };
     return b;
   }));
-  return row;
+  return [head, row];
 }
 
 export function openSettings() {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
-  dialog.setAttribute('aria-label', tr`Idioma y tema`);
-  const title = (text) => { const h = document.createElement('h2'); h.textContent = text; return h; };
+  dialog.setAttribute('aria-label', tr`Ajustes`);
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = tr`Cerrar`;
   close.onclick = () => dialog.close();
-  dialog.append(
-    title(tr`Idioma`), choice(LANGS, lang, (id) => { if (id === lang) dialog.close(); else { save('idioma', id); location.reload(); } }, SIGNS ? 'sign' : ''),
-    title(tr`Tema`), choice([['dark', tr`Oscuro`], ['light', tr`Claro`]], document.documentElement.dataset.theme, (theme) => { save('tema', theme); setTheme(theme); }),
-    close);
+  dialog.append(...options().flatMap(section), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

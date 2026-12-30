@@ -111,7 +111,7 @@ window.IDIOMA.texts = {
   "Hoy de {} a {}": "Hui de {} a {}",
   "Hoy desde las {}": "Hui des de les {}",
   "Idioma": "Idioma",
-  "Idioma y tema": "Idioma i tema",
+  "Ajustes": "Ajustos",
   "Iniciar trayecto": "Iniciar el trajecte",
   "Ir aquí": "Anar ací",
   "La app está alojada en GitHub y su servidor en Vercel. Como en cualquier web, todos estos servicios ven tu dirección IP y pueden registrarla según sus propias normas.": "L’app està allotjada en GitHub i el seu servidor en Vercel. Com en qualsevol web, tots estos servicis veuen la teua adreça IP i poden registrar-la segons les seues pròpies normes.",

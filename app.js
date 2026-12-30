@@ -87,7 +87,7 @@ const find = (kind, id) => stops.find((s) => s.kind === kind && s.id === id) ?? 
 const isFav = (s) => favs.some((f) => key(f) === key(s));
 const saveFavs = () => store(FAV_KEY, favs);
 
-/* Idioma y tema */
+/* Ajustes */
 $('#settings').onclick = () => openSettings();
 setTheme(document.documentElement.dataset.theme);
 
