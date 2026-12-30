@@ -1,3 +1,4 @@
+import { closeOutside } from './dialog.js';
 // Lista para ordenar las favoritas arrastrando: al momento desde el asa, o manteniendo pulsada la fila.
 const el = (tag, cls, ...kids) => {
   const n = document.createElement(tag);
@@ -85,7 +86,7 @@ export function openOrder({ favs, describe, onChange }) {
   done.type = 'button';
   done.onclick = () => dialog.close();
   dialog.append(el('h2', '', 'Ordenar paradas'), el('p', 'muted', 'Arrastra cada parada a su sitio.'), list, done);
-  dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+  closeOutside(dialog);
   // En la ventana y no en la fila: al cambiarla de sitio deja de recibir los avisos del dedo.
   const off = new AbortController();
   addEventListener('pointermove', (e) => { if (drag) drag.y = e.clientY; else if (Math.abs(e.clientY - start) > 8) clearTimeout(timer); }, off);

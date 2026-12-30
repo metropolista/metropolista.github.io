@@ -1,5 +1,6 @@
 // Paradas cerca de un sitio, o propuestas desde un enlace, para elegir las favoritas.
 import { metres, walkMinutes } from './planner.js';
+import { closeOutside } from './dialog.js';
 
 const LIMITS = { metro: { first: 3, more: 4, max: 2000 }, bus: { first: 4, more: 6, max: 800 } };
 
@@ -65,7 +66,7 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
   if (proposed.length) places.append(el('section', '', el('ul', '', ...proposed.map((s) => option(s)))));
   count();
   dialog.append(title, places, el('div', 'actions', save, button('Cancelar', '', () => dialog.close())));
-  dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+  closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();

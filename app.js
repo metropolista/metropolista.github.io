@@ -12,6 +12,7 @@ import { busColor } from './colors.js';
 import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayName, hhmm } from './timetable.js';
 import { planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
+import { closeOutside } from './dialog.js';
 
 const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
@@ -161,7 +162,7 @@ function openNotice(a, s) {
   if (link) Object.assign(link, { href: a.url, target: '_blank', rel: 'noopener' });
   dialog.append(...[el('h2', '', a.title), el('div', 'chain', ...a.lines.map((l) => badge(s.kind, l))),
     alertWhen(a) ? el('strong', '', alertWhen(a)) : null, a.detail ? el('p', 'noticeText', a.detail) : null, link, btn('Cerrar', () => dialog.close())].filter(Boolean));
-  dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+  closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
@@ -348,7 +349,7 @@ function cardMenu(s) {
     item('Ir aquí', () => goTrip('to', s)),
     favs.length > 1 ? item('Ordenar paradas', () => openOrder({ favs, describe, onChange: (list) => { favs = list; removed = null; saveFavs(); redraw(); } })) : null,
     item('Quitar de favoritas', () => { removed = { s, i }; favs.splice(i, 1); saveFavs(); redraw(); })), btn('Cerrar', () => dialog.close()));
-  dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); }; // no con click: puede llegar uno al soltar tras mantener pulsado
+  closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
@@ -612,7 +613,7 @@ function openZone(zone, rides) {
     metro && bus ? el('p', '', `Combina metro y bus: el sencillo de metro y la TuiN no sirven en el bus. ${changes > 1 ? 'Con SUMA solo es gratis un transbordo; los demás pueden gastar otro viaje.' : 'Con SUMA vale el mismo viaje si cambias antes de 90 minutos.'}`) : null,
     metro && !bus ? el('p', 'muted', 'Con TuiN no hay que elegir zona: vale para todo el metro y el tranvía.') : null,
     metro ? btn('Ver las zonas en el plano', () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, metro ? link : null, btn('Cerrar', () => dialog.close())].filter(Boolean));
-  dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+  closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();

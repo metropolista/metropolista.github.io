@@ -1,4 +1,5 @@
 import { lateText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
+import { closeOutside } from './dialog.js';
 
 const ROW = 58; // alto fijo de cada fila; igual que .slot en style.css
 const el = (tag, cls, text) => {
@@ -32,7 +33,7 @@ async function pickDay(kind, current, onPick) {
   close.type = 'button';
   close.onclick = () => dialog.close();
   dialog.append(el('h2', '', 'Elige un día'), list, close);
-  dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+  closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
@@ -217,7 +218,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     });
     const kind = d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || 'En directo'}.` : 'Horario previsto.';
     dialog.append(head, el('p', 'muted', run ? kind : 'No se ha encontrado el recorrido de esta salida.'), list, small('Cerrar', () => dialog.close()));
-    dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+    closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
@@ -265,7 +266,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     const end = el('div', 'actions');
     end.append(done, small('Cancelar', () => dialog.close()));
     dialog.append(el('h2', '', `Líneas de ${stop.name}`), el('p', 'muted', 'Marca las que quieres ver en esta parada.'), quick, places, end);
-    dialog.onpointerdown = (e) => { if (e.target === dialog) dialog.close(); };
+    closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
