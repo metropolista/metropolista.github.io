@@ -21,7 +21,7 @@ const options = () => [
   },
   {
     title: tr`Tema`,
-    values: [['dark', tr`Oscuro`], ['light', tr`Claro`]],
+    values: [['light', tr`Claro`], ['dark', tr`Oscuro`]],
     current: document.documentElement.dataset.theme,
     pick: (theme) => { save('tema', theme); setTheme(theme); },
   },
