@@ -3,13 +3,14 @@
 import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkTo } from './planner.js';
-import { WALKS, gate, changeMinutes, changeCost, burden, effort } from './cambios.js';
+import { times } from './tiempos.js';
+import { walks, gate, underground, changeMinutes, changeCost, burden, effort } from './cambios.js';
 import { tr } from './i18n.js';
 
 const MAX_RIDES = 3;
 const MAX_WALK = { metro: 1500, bus: 800 }; // metros hasta la primera parada y desde la última
 const MAX_CHANGE = 350; // metros entre paradas al cambiar
-const slack = { metro: 3, bus: 2 }; // minutos de margen para subir tras un cambio
+const slack = (net) => (net === 'bus' ? times.toBus : times.toMetro); // minutos de margen para subir tras un cambio
 
 /** Viajes de ayer (de madrugada), hoy y mañana (de noche), con los minutos contados desde las 00:00 de hoy. */
 async function loadRoutes(nets, date, minute) {
@@ -50,7 +51,7 @@ function network(routes, stops) {
   const around = new Map();
   const changes = (k) => {
     if (!around.has(k)) {
-      const known = new Map(WALKS.flatMap(([a, b, w]) => [[a, b, w], [b, a, w]]).filter(([a, b]) => k === `metro:${a}` && serving.has(`metro:${b}`)).map(([, b, w]) => [`metro:${b}`, w]));
+      const known = new Map(walks().flatMap(([a, b, w]) => [[a, b, w], [b, a, w]]).filter(([a, b]) => k === `metro:${a}` && serving.has(`metro:${b}`)).map(([, b, w]) => [`metro:${b}`, w]));
       around.set(k, byKey.has(k) ? [...near(byKey.get(k), MAX_CHANGE).filter(([o]) => o !== k && !known.has(o)), ...known] : []);
     }
     return around.get(k);
@@ -61,8 +62,8 @@ function network(routes, stops) {
 const tripsAt = (net, r) => net.late?.get(r) ?? r.trips; // con los retrasos en directo, si los hay
 /** Minutos para subir a `r` en la parada `k` al bajar de `prev`. Al entrar de la calle, llegar al andén ya va contado aparte. */
 const margin = (r, k, walked, prev) => {
-  if (walked && inOut(r, k)) return 1;
-  return !walked && r.net === 'metro' && prev.net === 'metro' ? changeMinutes(k.slice(6), prev.line, r.line) : slack[r.net];
+  if (walked && underground(r.net, k.slice(k.indexOf(':') + 1), r.line)) return times.toUnderground;
+  return !walked && r.net === 'metro' && prev.net === 'metro' ? changeMinutes(k.slice(6), prev.line, r.line) : slack(r.net);
 };
 const inOut = (r, k) => gate(r.net, k.slice(k.indexOf(':') + 1), r.line);
 
@@ -106,7 +107,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
     for (const [k, l] of reached) {
       if (!out.has(k)) continue;
       const walk = out.get(k) && out.get(k) + inOut(l.leg.r, k);
-      if (l.t + walk * (calm ? 2 : 1) < goal) { goal = l.t + walk * (calm ? 2 : 1); end = { l, walk }; }
+      if (l.t + walk * (calm ? 1 + times.onFoot : 1) < goal) { goal = l.t + walk * (calm ? 1 + times.onFoot : 1); end = { l, walk }; }
     }
     if (end) plans.push({ ...unwind(net, end.l), arrive: end.l.t + end.walk, egress: end.walk });
     marked = new Map(reached);
@@ -202,7 +203,7 @@ async function withLive(net, keys, { date, minute }) {
 const ready = new Map();
 function prepare(nets, date, minute, stops) {
   const from = Math.floor(minute / 30) * 30;
-  const id = [nets, date, from, stops.length].join();
+  const id = [nets, date, from, stops.length, JSON.stringify(times)].join();
   if (!ready.has(id)) {
     const p = loadRoutes(nets, date, from).then((routes) => network(routes, stops));
     p.catch(() => ready.delete(id));
@@ -305,9 +306,9 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       else if (leaves(head) + late + head.walkAfter + margin(next.r, next.r.stops[next.from], head.walkAfter, head.r) > boards(next)) {
         // Con el retraso se pierde el enlace: se recalcula desde ahí.
         const at = head.r.stops[head.to];
-        const other = search(net, [[at, slack.metro], ...net.changes(at).map(([k, w]) => [k, w + slack.bus])], egress, leaves(head) + late)[0];
+        const other = search(net, [[at, slack('metro')], ...net.changes(at).map(([k, w]) => [k, w + slack('bus')])], egress, leaves(head) + late)[0];
         if (!other) return null;
-        rides = [{ ...head, walkAfter: Math.max(0, other.access - slack.metro) }, ...other.rides];
+        rides = [{ ...head, walkAfter: Math.max(0, other.access - slack('metro')) }, ...other.rides];
         if (other.rides[0].r.stops[other.rides[0].from] === at) rides[0].walkAfter = 0;
         ({ arrive, egress: walkOut } = other);
       }

@@ -285,3 +285,8 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 /* Nombres y direcciones largos: pasan a otra línea en vez de ensanchar la página. */
 .order li>div,.undo>span,.results li>button,.setup li label>span,.import .clash,.setup h2,.steps li,.path li,#follow h1,#follow h2,.nowText,#ongoing,#tripStatus,#nearStatus{overflow-wrap:anywhere}
 .undo>span{min-width:0}.undo>button,.path time{flex:none}
+.inside{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left}.inside>span{flex:none}.prefs>.inside{flex:none;margin-top:8px}
+.times{max-height:92dvh}.timesBody{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;overflow-y:auto}.timesBody h2,.timesBody h3,.timesBody p{margin:0}.timesBody h3{margin-top:14px;font-size:1rem}.timesBody ul{overflow:visible}
+.timesBody li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0}.timesBody li+li{border-top:1px solid var(--line)}.timesBody li>div:first-child{min-width:0}.timesBody li small{display:block}.timesBody li small:empty{display:none}
+.stepper{flex:none;display:flex;align-items:center}.times .stepper button{width:44px;padding:0;justify-content:center;font-size:1.25rem;line-height:1;border:1px solid var(--edge);border-radius:10px;background:var(--fill)}.stepper [aria-disabled=true]{opacity:.4}
+.stepper output{width:76px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}

@@ -19,6 +19,7 @@ import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
 import { tr, lang, locale } from './i18n.js';
+import { changed } from './tiempos.js';
 import { changesAt } from './cambios.js';
 import { openSettings, setTheme } from './ajustes.js';
 import { readLink } from './enlace.js';
@@ -774,8 +775,8 @@ async function findPlans(from, to, mode, onPart) {
   const join = () => prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')]).slice(0, 5);
   const [metro, bus, mixed] = await Promise.allSettled([
     mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline() })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
-    // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario.
-    mode === 'metro' ? [] : place(() => (offline() ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
+    // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario. También si la persona ha cambiado su paso al andar: la EMT usa el suyo.
+    mode === 'metro' ? [] : place(() => (offline() || changed(['pace']) ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
     mode === 'both' ? place(() => planCombined(from, to, stops)) : [],
   ].map(async (p, i) => { got[i] = await p; if (got[i].length) onPart?.(join()); }));
   const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && tr`metro con bus`].filter(Boolean);

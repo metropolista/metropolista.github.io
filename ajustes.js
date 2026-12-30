@@ -3,6 +3,8 @@ import { closeOutside } from './dialog.js';
 import { shown } from './access.js';
 import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
+import { changed } from './tiempos.js';
+import { openTimes } from './tiempos-ventana.js';
 import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
@@ -96,6 +98,20 @@ function updateButton(update) {
   return b;
 }
 
+/** Entrada a la ventana de los tiempos, con lo que hay puesto. */
+function timesButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inside';
+  const now = document.createElement('span');
+  now.className = 'muted';
+  const draw = () => { now.textContent = changed() ? tr`Personalizados` : tr`Por defecto`; };
+  draw();
+  b.append(tr`Tiempos de los trayectos`, now);
+  b.onclick = () => openTimes((different) => { draw(); if (different) dispatchEvent(new Event('hashchange')); }); // vuelve a calcular lo que se ve
+  return b;
+}
+
 export function openSettings({ update }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
@@ -111,7 +127,7 @@ export function openSettings({ update }) {
     if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
   };
   paint();
-  dialog.append(placesSection(), list, updateButton(update), close);
+  dialog.append(placesSection(), list, timesButton(), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

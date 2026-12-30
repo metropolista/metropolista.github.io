@@ -1,6 +1,7 @@
 import { PATTERNS, HOPS } from './network.js';
 import { upcoming } from './timetable.js';
-import { WALKS, GATE, AIRPORT, gate, changeMinutes, effort } from './cambios.js';
+import { perMinute, times } from './tiempos.js';
+import { walks, AIRPORT, gate, changeMinutes, effort } from './cambios.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, fetchBusPlans } from './sources.js';
 
 const routes = PATTERNS.map(([line, s]) => ({ line, stops: s.split(' ') }));
@@ -11,13 +12,13 @@ export function metres(a, b) {
   const x = (a.lon - b.lon) * 111200 * Math.cos(39.5 * Math.PI / 180);
   return Math.hypot(x, y);
 }
-export const walkMinutes = (m) => Math.ceil(m * 1.3 / 75); // 1,3: la calle no va en línea recta
+export const walkMinutes = (m) => Math.ceil(m * 1.3 / perMinute()); // 1,3: la calle no va en línea recta
 const RUNWAY = { lat: 39.48822, lon: -0.48132 }; // donde sitúan el aeropuerto los buscadores: hay favoritos guardados ahí
 /** Minutos andando entre un sitio y una parada, sin contar entrar en la estación (`gate`), salvo en el aeropuerto. */
 export function walkTo(place, stop) {
   const m = metres(place, stop);
   if (stop.kind !== 'metro' || stop.id !== AIRPORT.id) return Math.max(1, walkMinutes(m));
-  return m <= AIRPORT.reach || metres(place, RUNWAY) < 100 ? AIRPORT.min : walkMinutes(m) + GATE;
+  return m <= AIRPORT.reach || metres(place, RUNWAY) < 100 ? times.airport : walkMinutes(m) + times.gate;
 }
 
 function rideMinutes(stops, i, j) {
@@ -60,7 +61,7 @@ export function skeletons(from, to) {
     return memo.get(k);
   };
   const minOf = (rs) => Math.min(...rs.map((r) => r.min));
-  const changes = (at) => [{ to: at, walk: 0 }, ...WALKS.flatMap(([a, b, w]) => (a === at || b === at ? [{ to: a === at ? b : a, walk: w + gate('metro', a) + gate('metro', b) }] : []))];
+  const changes = (at) => [{ to: at, walk: 0 }, ...walks().flatMap(([a, b, w]) => (a === at || b === at ? [{ to: a === at ? b : a, walk: w + gate('metro', a) + gate('metro', b) }] : []))];
   const add = (legs) => out.push({ legs, est: legs.reduce((t, l) => t + (l.walk || 0) + minOf(l.rides), 0) + (legs.length - 1) * 8 });
   const direct = ride(from, to);
   if (direct.length) add([{ rides: direct }]);
@@ -103,7 +104,7 @@ async function schedule(skeleton, ready, getDeps, idOf) {
     const { from, to } = l.rides[0];
     if (l.walk) legs.push({ mode: 'walk', min: l.walk, from: skeleton.legs[i - 1].rides[0].to, to: from });
     const last = legs.at(-1)?.line?.split('/')[0];
-    const wait = (line) => (i ? l.walk ? 3 : changeMinutes(from, last, line) : 0) + (l.walk || 0);
+    const wait = (line) => (i ? l.walk ? times.toMetro : changeMinutes(from, last, line) : 0) + (l.walk || 0);
     const { deps, full } = confirmed ? await getDeps(from).catch(() => ({ deps: [] })) : { deps: [] };
     let pick;
     for (const d of deps) {
@@ -127,7 +128,7 @@ async function schedule(skeleton, ready, getDeps, idOf) {
 
 export function nearStations(place, stops) {
   if (place.kind === 'metro') {
-    const across = WALKS.filter((w) => w.includes(place.id)).map(([a, b, w]) => ({ id: a === place.id ? b : a, walk: w }));
+    const across = walks().filter((w) => w.includes(place.id)).map(([a, b, w]) => ({ id: a === place.id ? b : a, walk: w }));
     return [{ id: place.id, walk: 0 }, ...across];
   }
   return stops.filter((s) => s.kind === 'metro')

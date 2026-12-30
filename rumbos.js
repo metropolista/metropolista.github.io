@@ -1,7 +1,8 @@
 // Hacia dónde va cada tren: de los viajes del horario saca qué letreros sirven para ir de una estación a otra y cuáles no.
 // Sin nada de la página, para poder comprobarlo aparte. Lo dibuja chuleta.js.
 import { addDays, tripsOf, json, valenciaNow } from './timetable.js';
-import { WALKS, gate, changeMinutes, changeCost } from './cambios.js';
+import { times } from './tiempos.js';
+import { walks, gate, changeMinutes, changeCost } from './cambios.js';
 
 const OFTEN = 10; // salidas al día para que un letrero cuente como habitual
 const NIGHT = 20.5 * 60;
@@ -84,7 +85,7 @@ function typical(runs, legs) {
       let last;
       for (const [x, list] of rides.entries()) {
         const [id, , walk] = legs[x];
-        const wait = (line) => (!x ? 0 : walk ? 3 + onFoot(legs, x) : changeMinutes(id, last, line));
+        const wait = (line) => (!x ? 0 : walk ? times.toMetro + onFoot(legs, x) : changeMinutes(id, last, line));
         let best = null;
         for (const r of list) if (r[0] >= t + wait(r[2]) && (!best || r[1] < best[1])) best = r;
         t = best?.[1] ?? Infinity;
@@ -107,7 +108,7 @@ export function wayOf(runs, a, b) {
   const memo = (fn) => { const seen = new Map(); return (legs) => { const k = legs.join('|'); if (!seen.has(k)) seen.set(k, fn(legs)); return seen.get(k); }; };
   const time = memo((legs) => typical(runs, legs) ?? Infinity);
   const extra = memo(([x, y]) => Math.max(0, mainOf(signs(runs, x, y)).length - 1));
-  const cost = (legs) => time(legs) + legs.reduce((t, [x, y]) => t + extra([x, y]), 0) * NAME_COST + legs.reduce((t, l, x) => t + (x ? changeCost(false) : 0) + (l[2] ? onFoot(legs, x) : 0), 0);
+  const cost = (legs) => time(legs) + legs.reduce((t, [x, y]) => t + extra([x, y]), 0) * NAME_COST + legs.reduce((t, l, x) => t + (x ? changeCost(false) : 0) + (l[2] ? onFoot(legs, x) * times.onFoot : 0), 0);
   const turn = (legs) => legs.map(([x, y], i) => [y, x, legs[i + 1]?.[2] ?? 0]).reverse();
 
   const lines = new Map(); // estación: líneas que pasan
@@ -123,7 +124,7 @@ export function wayOf(runs, a, b) {
   const goes = (x, y) => !!next.get(x)?.has(y);
   const linked = (x, y) => goes(x, y) && goes(y, x);
   const hubs = [...lines].filter(([s, l]) => l.size > 1 && s !== a && s !== b).map(([s]) => s);
-  const changes = [...hubs.map((s) => [s, s, 0]), ...WALKS.flatMap(([x, y, w]) => [[x, y, w], [y, x, w]])];
+  const changes = [...hubs.map((s) => [s, s, 0]), ...walks().flatMap(([x, y, w]) => [[x, y, w], [y, x, w]])];
   const once = (from, to, ok) => changes.filter(([x, y]) => (x === from || ok(from, x)) && (y === to || ok(y, to)))
     .map(([x, y, w]) => [...(x === from ? [] : [[from, x, 0]]), ...(y === to ? [] : [[y, to, w]])]).filter((l) => l.length > 1 || l[0]?.[2]);
   const twice = (from, to, ok) => changes.filter(([x, y]) => (x === from && x !== y) || ok(from, x)).flatMap(([x, y, w]) => changes
