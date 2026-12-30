@@ -1,13 +1,13 @@
 // Hacia dónde va cada tren: de los viajes del horario saca qué letreros sirven para ir de una estación a otra y cuáles no.
 // Sin nada de la página, para poder comprobarlo aparte. Lo dibuja chuleta.js.
 import { addDays, tripsOf, json, valenciaNow } from './timetable.js';
+import { WALKS, gate, changeCost } from './cambios.js';
 
 const OFTEN = 10; // salidas al día para que un letrero cuente como habitual
 const NIGHT = 20.5 * 60;
 const CHANGE = 3; // minutos para cambiar de andén
 const NAME_COST = 1.5; // minutos que se aceptan de más por cada letrero menos que recordar
 const SIMILAR = 12; // minutos de más con los que otro camino sigue valiendo
-const WALKS = [['190', '71', 7], ['190', '108', 4], ['108', '71', 7], ['24', '108', 6]]; // como en planner.js
 
 /** Recorridos de cada tipo de día de las dos próximas semanas: [[{ line, dest, stops, trips: [{ at, times }] }]]. */
 export async function loadRuns() {
@@ -66,6 +66,9 @@ export function signs(runs, from, to) {
 /** Los que hay que recordar: los habituales o, si no hay ninguno, el que más pasa. */
 export const mainOf = (s) => (s.good.some((x) => x.often) ? s.good.filter((x) => x.often) : s.good.slice(0, 1));
 
+/** Minutos andando de una estación a otra, contando salir y entrar. */
+const onFoot = (legs, x) => legs[x][2] + gate('metro', legs[x - 1]?.[1] ?? legs[x][0]) + gate('metro', legs[x][0]);
+
 /** Minutos de media de A a B pasando por esos puntos de cambio, saliendo cada cuarto de hora de 7 a 22; null si hay horas sin servicio. */
 function typical(runs, legs) {
   let sum = 0;
@@ -80,7 +83,7 @@ function typical(runs, legs) {
     for (let m = 420; m < 1320; m += 15) {
       let t = m;
       for (const [x, list] of rides.entries()) {
-        if (x) t += CHANGE + (legs[x][2] ?? 0);
+        if (x) t += CHANGE + (legs[x][2] ? onFoot(legs, x) : 0);
         t = Math.min(...list.filter(([dep]) => dep >= t).map(([, arr]) => arr), Infinity);
       }
       if (t - m > 180) continue; // demasiado tarde o sin tren
@@ -100,7 +103,7 @@ export function wayOf(runs, a, b) {
   const memo = (fn) => { const seen = new Map(); return (legs) => { const k = legs.join('|'); if (!seen.has(k)) seen.set(k, fn(legs)); return seen.get(k); }; };
   const time = memo((legs) => typical(runs, legs) ?? Infinity);
   const extra = memo(([x, y]) => Math.max(0, mainOf(signs(runs, x, y)).length - 1));
-  const cost = (legs) => time(legs) + legs.reduce((t, [x, y]) => t + extra([x, y]), 0) * NAME_COST;
+  const cost = (legs) => time(legs) + legs.reduce((t, [x, y]) => t + extra([x, y]), 0) * NAME_COST + legs.reduce((t, l, x) => t + (x ? changeCost(false) : 0) + (l[2] ? onFoot(legs, x) : 0), 0);
   const turn = (legs) => legs.map(([x, y], i) => [y, x, legs[i + 1]?.[2] ?? 0]).reverse();
 
   const lines = new Map(); // estación: líneas que pasan

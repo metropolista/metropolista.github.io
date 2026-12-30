@@ -1,6 +1,7 @@
 // «Cerca de mí»: mapa con las paradas de alrededor, minutos andando y, si se pone un destino, a qué hora se llega desde cada una.
 import { metres, walkMinutes } from './planner.js';
 import { planByStop } from './combine.js';
+import { effort } from './cambios.js';
 import { whereAmI } from './places.js';
 import { tr, lang } from './i18n.js';
 
@@ -22,7 +23,7 @@ export function worthwhile(rows) {
   const lines = (r) => r.plan.legs.filter((l) => l.mode !== 'walk').map((l) => `${l.mode}:${l.line}`).join();
   const took = (r) => r.plan.arrive - r.plan.leave;
   const kept = [];
-  for (const r of rows.filter((x) => x.plan).sort((a, b) => a.plan.arrive - b.plan.arrive || b.plan.leave - a.plan.leave || a.walk - b.walk)) {
+  for (const r of rows.filter((x) => x.plan).sort((a, b) => effort(a.plan) - effort(b.plan) || b.plan.leave - a.plan.leave || a.walk - b.walk)) {
     const useless = kept.some((k) => lines(k) === lines(r) // el mismo viaje, cogido en otra parada
       || (k.walk <= r.walk + 4 && (k.plan.leave >= r.plan.leave || took(r) > took(k) + 5))); // no ahorra andar y sale antes o tarda bastante más
     if (!useless && r.plan.arrive <= (kept[0] ?? r).plan.arrive + WORSE) kept.push(r);

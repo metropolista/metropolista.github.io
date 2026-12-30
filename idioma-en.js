@@ -39,6 +39,7 @@ window.IDIOMA.texts = {
   "Alejar": "Zoom out",
   "Algunos trenes que empiezan o acaban aquí pueden no ser accesibles. Lo indica la pantalla de la estación.": "Some trains that start or end here may not be accessible. The station screen will say so.",
   "Anda {} min hasta {}": "Walk {} min to {}",
+  " ({} en la estación)": " ({} in the station)",
   "Andando": "On foot",
   "Andando son unos {} min.": "It’s about {} min on foot.",
   "App no oficial. Datos de Metrovalencia (FGV), el Geoportal de València y la EMT. Las salidas marcadas \"En directo\" incluyen retrasos; el resto son del horario previsto. Direcciones de CartoCiudad (IGN) y Photon, © colaboradores de OpenStreetMap. Consulta oficial:": "Unofficial app. Data from Metrovalencia (FGV), the València Geoportal and EMT. Departures marked “Live” include delays; the rest come from the timetable. Addresses from CartoCiudad (IGN) and Photon, © OpenStreetMap contributors. Official information:",

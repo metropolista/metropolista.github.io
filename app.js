@@ -647,7 +647,7 @@ function step(l, target0, i, legs, origin, access) {
     const target = l.toName || (l.to ? stationName(l.to) : target0.name);
     const where = /transit link|street/i.test(target) ? tr`la parada` : target;
     const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
-    return el('li', '', tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(a, z, where, access) : null);
+    return el('li', '', tr`Anda ${l.min} min hasta ${where}`, l.inside ? el('span', 'muted', tr` (${l.inside} en la estación)`) : null, ' ', a && z ? walkLink(a, z, where, access) : null);
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
@@ -731,7 +731,7 @@ async function findPlans(from, to, mode, onPart) {
   const got = [[], [], []];
   const join = () => prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')]).slice(0, 5);
   const [metro, bus, mixed] = await Promise.allSettled([
-    mode === 'bus' ? [] : offline() ? place(() => planCombined(from, to, stops, ['metro'], { live: false })) : planMetro(from, to, stops).then((p) => (p.some((x) => x.confirmed) ? p : place(() => planCombined(from, to, stops, ['metro'])).then((q) => (q.length ? q : p), () => p))),
+    mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline() })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
     // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario.
     mode === 'metro' ? [] : place(() => (offline() ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
     mode === 'both' ? place(() => planCombined(from, to, stops)) : [],

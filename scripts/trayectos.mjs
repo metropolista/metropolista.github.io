@@ -1,0 +1,27 @@
+// Comprueba los cambios de los trayectos con el horario publicado: node scripts/trayectos.mjs
+import fs from 'node:fs';
+import { planCombined } from '../combine.js';
+import { effort } from '../cambios.js';
+import { valenciaNow } from '../timetable.js';
+
+const root = new URL('../', import.meta.url);
+globalThis.fetch = async (path) => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL(path, root), 'utf8')) });
+const stops = JSON.parse(fs.readFileSync(new URL('horarios/metro/paradas.json', root), 'utf8')).map(([id, name, , lat, lon]) => ({ kind: 'metro', id, name, lat, lon }));
+const at = (name) => stops.find((s) => s.name === name);
+// Trayectos con un cambio cómodo dentro de una estación: nunca deben proponer salir a la calle.
+const INSIDE = [['Machado', 'Patraix'], ['Patraix', 'Machado'], ['Facultats - Manuel Broseta', 'Jesús'], ['Jesús', 'Facultats - Manuel Broseta'], ['Mislata', 'Safranar'], ['Campanar', 'Amistat']];
+// Aquí no hay más remedio que ir andando de una estación a otra.
+const OUTSIDE = [['Campanar', 'Oceanogràfic'], ['Mislata', 'Russafa']];
+const outside = (p) => p.legs.slice(1, -1).some((l) => l.mode === 'walk');
+const { date } = valenciaNow();
+let bad = 0;
+const fail = (...x) => { bad++; console.error('Mal:', ...x); };
+for (const [pairs, street] of [[INSIDE, false], [OUTSIDE, true]]) for (const [a, b] of pairs) for (const minute of [480, 603, 850, 1037, 1200]) {
+  const plans = await planCombined(at(a), at(b), stops, ['metro'], { now: { date, minute }, live: false });
+  const where = `${a} a ${b}, minuto ${minute}`;
+  if (!plans.length) fail(where, 'sin viajes');
+  else if (street ? !plans.some(outside) : plans.some(outside)) fail(where, street ? 'falta el cambio andando' : 'propone salir a la calle');
+  if (plans.some((p, i) => i && effort(p) < effort(plans[i - 1]))) fail(where, 'desordenados');
+}
+console.log(bad ? `${bad} fallos` : 'Trayectos correctos');
+process.exit(bad ? 1 : 0);

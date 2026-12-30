@@ -1,12 +1,11 @@
 import { PATTERNS, HOPS } from './network.js';
 import { upcoming } from './timetable.js';
+import { WALKS, gate, effort } from './cambios.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, fetchBusPlans } from './sources.js';
 
 const routes = PATTERNS.map(([line, s]) => ({ line, stops: s.split(' ') }));
 const MAX_WALK = 1500; // metros hasta una estación
 const CHANGE = 3; // minutos para cambiar de andén
-// Estaciones distintas entre las que se cambia de línea andando por la calle.
-const WALKS = [['190', '71', 7], ['190', '108', 4], ['108', '71', 7], ['24', '108', 6]];
 
 export function metres(a, b) {
   const y = (a.lat - b.lat) * 111200;
@@ -55,7 +54,7 @@ export function skeletons(from, to) {
     return memo.get(k);
   };
   const minOf = (rs) => Math.min(...rs.map((r) => r.min));
-  const changes = (at) => [{ to: at, walk: 0 }, ...WALKS.flatMap(([a, b, w]) => (a === at ? [{ to: b, walk: w }] : b === at ? [{ to: a, walk: w }] : []))];
+  const changes = (at) => [{ to: at, walk: 0 }, ...WALKS.flatMap(([a, b, w]) => (a === at || b === at ? [{ to: a === at ? b : a, walk: w + gate('metro', a) + gate('metro', b) }] : []))];
   const add = (legs) => out.push({ legs, est: legs.reduce((t, l) => t + (l.walk || 0) + minOf(l.rides), 0) + (legs.length - 1) * 8 });
   const direct = ride(from, to);
   if (direct.length) add([{ rides: direct }]);
@@ -70,8 +69,8 @@ export function skeletons(from, to) {
       for (const c of changes(x)) {
         if (c.to === from) continue;
         const next = c.to === to ? [] : ride(c.to, to);
-        // Si se puede seguir sin bajar, el cambio sobra.
-        if (next.length && (c.walk || !shares(a, to))) add([...legs, { rides: first, walk }, { rides: next, walk: c.walk }]);
+        // El directo puede ser solo nocturno: el cambio se ofrece igual y ya se verá cuál llega antes.
+        if (next.length) add([...legs, { rides: first, walk }, { rides: next, walk: c.walk }]);
         else if (!next.length && depth < 1 && !legs.length) step(c.to, [{ rides: first }], depth + 1, c.walk);
       }
     }
@@ -131,6 +130,7 @@ export function nearStations(place, stops) {
     .map((s) => ({ id: s.id, walk: walkMinutes(s.m) }));
 }
 
+/** Solo con las salidas de cada estación. Es el recurso para cuando no hay horario de todos los viajes; lo normal es `planCombined`. */
 export async function planMetro(from, to, stops) {
   const byName = new Map(stops.filter((s) => s.kind === 'metro').map((s) => [s.name, s.id]));
   const cache = new Map();
@@ -144,7 +144,7 @@ export async function planMetro(from, to, stops) {
   for (const a of nearStations(from, stops)) {
     for (const b of nearStations(to, stops)) {
       if (a.id === b.id) continue;
-      for (const s of skeletons(a.id, b.id).slice(0, 4)) {
+      for (const s of skeletons(a.id, b.id).slice(0, 8)) {
         jobs.push(schedule(s, a.walk, getDeps, (n) => byName.get(n)).then((p) => {
           if (!p) return null;
           if (a.walk) p.legs.unshift({ mode: 'walk', min: a.walk, from: null, to: a.id });
@@ -156,11 +156,11 @@ export async function planMetro(from, to, stops) {
   }
   const plans = (await Promise.all(jobs)).filter(Boolean);
   const rides = (p) => p.legs.filter((l) => l.mode === 'metro').length;
-  plans.sort((a, b) => b.confirmed - a.confirmed || a.arrive - b.arrive || rides(a) - rides(b));
+  plans.sort((a, b) => b.confirmed - a.confirmed || effort(a) - effort(b));
   const kept = [];
   for (const p of plans) {
     // Fuera lo que llega más tarde sin ahorrar cambios.
-    if (!kept.some((k) => k.arrive <= p.arrive && rides(k) <= rides(p))) kept.push(p);
+    if (!kept.some((k) => effort(k) <= effort(p) && rides(k) <= rides(p))) kept.push(p);
   }
   return kept.slice(0, 3);
 }
