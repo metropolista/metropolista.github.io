@@ -15,6 +15,22 @@ const icon = (kind, cls) => { const i = document.createElement('i'); i.className
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const key = (s) => `${s.kind}:${s.id}`;
 
+const SHOWN = 3; // opciones que se enseñan con un destino puesto
+const WORSE = 20; // minutos: llegar más tarde que esto respecto a la mejor no compensa
+/** Las paradas desde las que de verdad conviene salir, ordenadas por hora de llegada. */
+export function worthwhile(rows) {
+  const lines = (r) => r.plan.legs.filter((l) => l.mode !== 'walk').map((l) => `${l.mode}:${l.line}`).join();
+  const took = (r) => r.plan.arrive - r.plan.leave;
+  const kept = [];
+  for (const r of rows.filter((x) => x.plan).sort((a, b) => a.plan.arrive - b.plan.arrive || b.plan.leave - a.plan.leave || a.walk - b.walk)) {
+    const useless = kept.some((k) => lines(k) === lines(r) // el mismo viaje, cogido en otra parada
+      || (k.walk <= r.walk + 4 && (k.plan.leave >= r.plan.leave || took(r) > took(k) + 5))); // no ahorra andar y sale antes o tarda bastante más
+    if (!useless && r.plan.arrive <= (kept[0] ?? r).plan.arrive + WORSE) kept.push(r);
+    if (kept.length === SHOWN) break;
+  }
+  return kept;
+}
+
 /** Callejero simplificado con los colores de la app. */
 export function mapStyle(light) {
   const c = light
@@ -62,6 +78,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
 
   const status = $('#nearStatus');
   finder($('#goal'), (p) => { goal = p; $('#goal').value = p.name; open = null; compute(true); }, () => { if (goal) { goal = null; open = null; compute(true); } }, true);
+  $('#goalClear').onclick = () => { $('#goal').value = ''; $('#goal').closest('.field').querySelector('.results').hidden = true; if (goal) { goal = null; open = null; compute(true); } };
   finder($('#here'), (p) => setFrom(p), () => {}, true);
   $('#hereShow').onclick = () => { $('#hereField').hidden = false; $('#here').focus(); };
   $('#locate').onclick = () => locate();
@@ -96,25 +113,49 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
           locale: { 'CooperativeGesturesHandler.MobileHelpText': tr`Usa dos dedos para mover el mapa`, 'CooperativeGesturesHandler.WindowsHelpText': tr`Usa Ctrl y la rueda para acercar`, 'CooperativeGesturesHandler.MacHelpText': tr`Usa ⌘ y la rueda para acercar` },
         });
         map.touchZoomRotate.disableRotation();
+        map.on('zoomend', () => { if (bestRow()) placeMarkers(); });
         new MutationObserver(() => map.setStyle(mapStyle(document.documentElement.dataset.theme === 'light'))).observe(document.documentElement, { attributeFilter: ['data-theme'] });
       }
     } catch { box.hidden = $('#mapBy').hidden = true; return; } // sin mapa, la lista sigue sirviendo
     map.resize();
+    if (fit) frame();
+    placeMarkers();
+  }
+  const bestRow = () => goal && rows.find((r) => r.plan);
+  function placeMarkers() {
     markers.forEach((m) => m.remove());
     const me = el('div', 'me');
     me.setAttribute('aria-label', from.name);
-    const best = goal && rows.find((r) => r.plan);
+    const best = bestRow();
+    const taken = [];
+    /** Lado de la parada en el que la etiqueta cabe sin tapar otra; con destino son pocas y anchas. */
+    const side = (r) => {
+      if (!r.plan) return { anchor: 'bottom' };
+      const [w, h] = [120, 38];
+      const { x, y } = map.project([r.s.lon, r.s.lat]);
+      const { clientWidth: W, clientHeight: H } = map.getContainer();
+      const boxes = { bottom: [x - w / 2, y - h], top: [x - w / 2, y], left: [x, y - h / 2], right: [x - w, y - h / 2], 'bottom-left': [x, y - h], 'bottom-right': [x - w, y - h], 'top-left': [x, y], 'top-right': [x - w, y] };
+      const cost = ([a, b]) => taken.reduce((n, [c, d]) => n + Math.max(0, w - Math.abs(a - c)) * Math.max(0, h - Math.abs(b - d)), 0) + (a < 0 || b < 0 || a + w > W || b + h > H ? 1000 : 0);
+      // Si aun así se tapan, un poco más arriba o abajo.
+      const spots = [0, -14, 14].flatMap((dy) => Object.entries(boxes).map(([anchor, [a, b]]) => ({ anchor, offset: [0, dy], at: [a, b + dy], cost: cost([a, b + dy]) + Math.abs(dy) })));
+      const spot = spots.sort((p, q) => p.cost - q.cost)[0];
+      taken.push(spot.at);
+      return { anchor: spot.anchor, offset: spot.offset };
+    };
+    const sides = new Map(rows.map((r) => [r, side(r)]));
     markers = [new maplibre.Marker({ element: me }).setLngLat([from.lon, from.lat]).addTo(map), ...[...rows].reverse().map((r) => {
       const strong = r === best || r === open;
       const pin = btn('', () => choose(r), `pin ${r.s.kind}${strong ? ' best' : ''}`, tr`${r.s.name}, ${r.walk} min andando`);
-      pin.append(icon(r.s.kind, 'ico'), strong && r.plan ? clock(r.plan.arrive) : `${r.walk} min`);
-      return new maplibre.Marker({ element: pin, anchor: 'bottom' }).setLngLat([r.s.lon, r.s.lat]).addTo(map);
+      pin.append(icon(r.s.kind, 'ico'), r.plan ? el('span', 'times', el('span', '', tr`Sal ${clock(Math.max(0, r.plan.leave))}`), el('strong', '', tr`Llegas ${clock(r.plan.arrive)}`)) : `${r.walk} min`);
+      return new maplibre.Marker({ element: pin, ...sides.get(r) }).setLngLat([r.s.lon, r.s.lat]).addTo(map);
     })];
-    if (!fit) return;
+  }
+  function frame() {
+    const best = bestRow();
     const bounds = new maplibre.LngLatBounds([from.lon, from.lat], [from.lon, from.lat]);
     // Encuadra lo más cercano; el resto se ve al alejar.
-    [...rows].sort((a, b) => a.walk - b.walk).filter((r, i) => i < 7 || r === best).forEach((r) => bounds.extend([r.s.lon, r.s.lat]));
-    map.fitBounds(bounds, { padding: { top: 54, bottom: 26, left: 40, right: 40 }, maxZoom: 16.5, animate: false });
+    [...rows].sort((a, b) => a.walk - b.walk).filter((r, i) => i < 7 || r.plan).forEach((r) => bounds.extend([r.s.lon, r.s.lat]));
+    map.fitBounds(bounds, { padding: best ? { top: 54, bottom: 26, left: 72, right: 72 } : { top: 54, bottom: 26, left: 40, right: 40 }, maxZoom: 16.5, animate: false });
   }
 
   function choose(r) {
@@ -129,8 +170,8 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     $('#nearStops').replaceChildren(...rows.map((r) => {
       const { s, walk, plan } = r;
       const b = btn('', () => choose(r), 'nearRow');
-      const time = goal ? el('div', 'when', plan ? tr`Llegas ${clock(plan.arrive)}` : tr`Sin viaje`, plan ? el('small', '', plan.leave <= 0 ? tr`Sal ya` : plan.leave < 60 ? tr`Sal en ${inMinutes(plan.leave)}` : tr`Sal a las ${clock(plan.leave)}`) : null) : null;
-      b.append(icon(s.kind, 'ico'), el('div', 'dest', el('strong', '', s.name), el('div', 'muted', describe(s)), el('div', 'meta', walkMark(walk), r === best ? el('span', 'tagBest', tr`Mejor opción`) : null)), ...(time ? [time] : []));
+      const time = goal ? el('div', 'when', !plan ? tr`Sin viaje` : plan.leave <= 0 ? tr`Sal ya` : plan.leave < 60 ? tr`Sal en ${inMinutes(plan.leave)}` : tr`Sal a las ${clock(plan.leave)}`, plan ? el('small', '', tr`Llegas ${clock(plan.arrive)}`) : null) : null;
+      b.append(icon(s.kind, 'ico'), el('div', 'dest', el('strong', '', s.name), el('div', 'muted', describe(s)), el('div', 'meta', walkMark(walk), r === best && rows.length > 1 ? el('span', 'tagBest', tr`Mejor opción`) : null)), ...(time ? [time] : []));
       const li = el('li', r === open ? 'on' : '', b);
       if (r === open && plan) li.append(planCard(plan, goal, from));
       return li;
@@ -155,14 +196,15 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     }
     $('#map').hidden = $('#mapBy').hidden = false;
     if (goal) {
-      if (fit) { status.textContent = tr`Calculando la mejor opción…`; rows = next; drawList(); drawMap(true); }
+      if (fit) { status.textContent = tr`Calculando la mejor opción…`; rows = next; $('#nearStops').replaceChildren(); drawMap(true); }
       try {
         const plans = await planByStop(from, goal, stops, next.map((r) => [key(r.s), r.walk]));
         if (id !== run) return;
         next.forEach((r) => { r.plan = plans.get(key(r.s)) ?? null; });
-        next.sort((a, b) => (a.plan?.arrive ?? 1e9) - (b.plan?.arrive ?? 1e9) || a.walk - b.walk);
+        const good = worthwhile(next);
+        if (good.length) next.splice(0, next.length, ...good);
         const foot = walkMinutes(metres(from, goal));
-        status.textContent = `${next.some((r) => r.plan) ? tr`Hora de llegada a ${goal.name} según la parada que cojas.` : tr`No se han encontrado viajes a ${goal.name} ahora mismo.`}${foot <= 30 ? tr` Andando son unos ${foot} min.` : ''}`;
+        status.textContent = `${good.length ? tr`Las mejores opciones para llegar a ${goal.name}.` : tr`No se han encontrado viajes a ${goal.name} ahora mismo.`}${foot <= 30 ? tr` Andando son unos ${foot} min.` : ''}`;
       } catch { if (id !== run) return; status.textContent = tr`No se han podido calcular los viajes. Se reintentará solo.`; }
     } else status.textContent = tr`Toca una parada para ver sus salidas.`;
     open = open && next.find((r) => key(r.s) === key(open.s) && r.plan);

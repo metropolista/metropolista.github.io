@@ -227,3 +227,7 @@ nav{z-index:3}
 .door svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .door.lift,.door.maybe,.door.ramp{width:34px;height:34px;background:var(--btn);border-color:#fff;color:var(--onbtn)}.door.maybe{background:var(--card);border:2px dashed var(--btn);color:var(--more)}.door.lift svg,.door.maybe svg,.door.ramp svg{width:22px;height:22px}
 .maplibregl-marker.door.on{box-shadow:0 0 0 4px var(--accent);z-index:3}
+.clearable{position:relative}.clearable input{padding-right:52px}.clearable input::-webkit-search-cancel-button{display:none}
+.clearable button{position:absolute;right:0;top:0;width:48px;height:100%;padding:0;border:0;background:none;display:grid;place-items:center;color:var(--muted)}.clearable input:placeholder-shown+button{display:none}
+.clearable svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.pin .times{display:grid;line-height:1.25;text-align:left;font-size:.75rem;font-weight:600}.pin .times strong{font-weight:700}

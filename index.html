@@ -52,7 +52,7 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
   <section id="near" hidden>
     <div class="field">
       <label for="goal">¿A dónde quieres ir?</label>
-      <input id="goal" type="search" placeholder="Opcional: calle, lugar o parada" autocomplete="off">
+      <div class="clearable"><input id="goal" type="search" placeholder="Opcional: calle, lugar o parada" autocomplete="off"><button id="goalClear" type="button" aria-label="Borrar el destino" title="Borrar el destino"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <ul class="results" hidden></ul>
     </div>
     <div class="hereBar"><span class="muted">Desde <strong id="hereName">tu ubicación</strong></span><button id="hereShow" type="button">Cambiar</button>
