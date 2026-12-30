@@ -23,6 +23,7 @@ import { changesAt } from './cambios.js';
 import { openSettings, setTheme } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
+import { locate, nearestFirst, onPosition, position, soon } from './ubicacion.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
 const FAV_KEY = 'favoritas-v1';
@@ -176,25 +177,24 @@ function openNotice(a, s) {
 /* Trayectos favoritos: arriba, en tarjeta, el que más encaja ahora; los demás, en una línea cada uno */
 let usuals = listOf(load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)], (u) => isObject(u) && isEnd(u.from) && isEnd(u.to))
   .map((u) => ({ ...u, mode: MODES.includes(u.mode) ? u.mode : 'both', opens: listOf(u.opens, Number.isFinite) })); // [{ from, to, mode, opens }]
-let ranked = null; // { at, list: [{ u, back }] }: orden y sentido, hasta que pasa media hora
+let ranked = null; // { at, me, list: [{ u, back, flipped }] }: orden y sentido, hasta que pasa media hora o se cambia de sitio
 let usualRun = 0;
 if (usuals.length) { delete trip.from; delete trip.to; } // con favoritos, al abrir la app se ven ellos y no el último viaje
 const sameTrip = (a, b) => a && b && [a.from, a.to].map((s) => s && key(s)).sort().join() === [b.from, b.to].map((s) => s && key(s)).sort().join();
-/** Con permiso de ubicación, primero el que sale más cerca. Si empatan o no hay ubicación, el que más se abre a esta hora. */
-async function rankUsuals() {
-  const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => '');
-  // Basta una posición aproximada y reciente: no se hace esperar a la tarjeta.
-  const me = state !== 'granted' ? null : await new Promise((ok) => {
-    setTimeout(ok, 1500, null);
-    navigator.geolocation.getCurrentPosition(({ coords: c }) => ok({ lat: c.latitude, lon: c.longitude }), () => ok(null), { maximumAge: 600000, timeout: 1500 });
-  });
+/**
+ * Con ubicación, cada trayecto sale del extremo que se tiene más a mano y va primero el que empieza más cerca. Sin ella, tal como se guardó.
+ * Si empatan, el que más se abre a esta hora. `flips`: sentidos cambiados a mano, que se respetan.
+ */
+function rankUsuals(me, flips) {
   const { minute } = valenciaNow();
   const list = usuals.map((u) => {
     const [a, b] = me ? [metres(me, u.from), metres(me, u.to)] : [0, 0];
-    return { u, back: me ? b < a : minute >= 14 * 60, far: Math.round(Math.min(a, b) / 400), times: (u.opens ?? []).filter((m) => Math.abs(m - minute) <= 90).length };
+    const by = flips.get(u);
+    return { u, back: by ?? b < a, flipped: by != null, far: Math.round(Math.min(a, b) / 400), times: (u.opens ?? []).filter((m) => Math.abs(m - minute) <= 90).length };
   });
   return list.sort((x, y) => x.far - y.far || y.times - x.times);
 }
+const flipUsual = (r) => { r.back = !r.back; r.flipped = true; renderUsual(); };
 const endsOf = ({ u, back }) => (back ? [u.to, u.from] : [u.from, u.to]).map((x) => find(x.kind, x.id) ?? x);
 function openUsual(r) {
   const [from, to] = endsOf(r);
@@ -221,7 +221,7 @@ function usualStar(r) {
     box.replaceChildren(el('span', '', tr`Trayecto quitado`), btn(tr`Deshacer`, () => {
       hide();
       usuals = before.usuals;
-      ranked = { at: Date.now(), list: before.list };
+      ranked = { ...ranked, at: Date.now(), list: before.list };
       store(USUALS_KEY, usuals);
       usualToggle();
       renderUsual();
@@ -255,7 +255,7 @@ async function usualRow(r, run) {
     time.replaceChildren(el('strong', '', main), el('span', 'muted', under));
   };
   const item = el('div', 'usualItem');
-  item.append(row, usualStar(r));
+  item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${to.name} a ${from.name}`), usualStar(r));
   return { row: item, fill };
 }
 async function renderMore(rest, run) {
@@ -287,10 +287,13 @@ async function renderUsual() {
   if (!usuals.length) { box.replaceChildren(); $('#usualMore').hidden = true; usualRun++; return; }
   if (!stops.length) return;
   const run = ++usualRun;
-  if (!ranked || Date.now() - ranked.at > 30 * 60000) {
-    const list = await rankUsuals();
-    if (run !== usualRun) return;
-    ranked = { at: Date.now(), list };
+  const me = await soon();
+  if (run !== usualRun) return;
+  const old = ranked && Date.now() - ranked.at > 30 * 60000;
+  if (!ranked || old || ranked.me !== me) {
+    // Si la posición solo ha llegado tarde, lo que se haya cambiado a mano mientras tanto sigue igual.
+    const flips = new Map(ranked && !old && !ranked.me ? ranked.list.filter((r) => r.flipped).map((r) => [r.u, r.back]) : []);
+    ranked = { at: Date.now(), me, list: rankUsuals(me, flips) };
   }
   const [first, ...rest] = ranked.list;
   const usual = first.u;
@@ -300,7 +303,7 @@ async function renderUsual() {
   const then = el('div', 'muted');
   const open = btn('', () => openUsual(first), 'usualOpen', tr`Ver el trayecto a ${to.name}`);
   open.append(el('h2', '', tr`A ${to.name}`), el('div', 'muted', tr`Desde ${from.name}`), line, then);
-  const flip = btn('⇅', () => { first.back = !first.back; renderUsual(); }, 'flip', tr`Cambiar el sentido`);
+  const flip = btn('⇅', () => flipUsual(first), 'flip', tr`Cambiar el sentido`);
   const star = usualStar(first);
   if (box.dataset.way !== `${key(from)}${key(to)}` || !box.children.length) box.replaceChildren(open, flip, star);
   box.dataset.way = `${key(from)}${key(to)}`;
@@ -316,7 +319,7 @@ async function renderUsual() {
     const { date, minute } = valenciaNow();
     const later = await planLater(from, to, { date, minute }, usual.mode ?? 'both').catch(() => []);
     if (run !== usualRun) return;
-    const next = later.map((x) => x.legs.find((l) => l.mode !== 'walk')).filter((l) => l.dep > rides[0].dep + 2).slice(0, 3);
+    const next = later.map((x) => x.legs.find((l) => l.mode !== 'walk')).filter((l) => l.dep > rides[0].dep + 2).slice(0, 3).sort((a, b) => a.dep - b.dep);
     if (next.length) then.textContent = tr`Después: ${next.map((l) => l.time).join(', ')}`;
   }
   box.replaceChildren(open, flip, star);
@@ -381,10 +384,18 @@ function cardMenu(s) {
   const dialog = el('dialog', 'days');
   dialog.setAttribute('aria-label', tr`Opciones de ${s.name}`);
   const item = (text, fn) => el('li', '', btn(text, () => { dialog.close(); fn(); }));
+  /** Con las paradas por cercanía, en gris: al tocarla dice dónde se cambia. */
+  const noOrder = () => {
+    const why = el('p', 'muted why');
+    why.setAttribute('role', 'status');
+    const b = btn(tr`Ordenar paradas`, () => { why.textContent = tr`Ahora van por cercanía. Se cambia en ajustes.`; }, 'off');
+    b.setAttribute('aria-disabled', 'true');
+    return el('li', '', b, why);
+  };
   dialog.append(el('h2', '', s.name), el('ul', '',
     item(tr`Salir de aquí`, () => goTrip('from', s)),
     item(tr`Ir aquí`, () => goTrip('to', s)),
-    favs.length > 1 ? item(tr`Ordenar paradas`, () => openOrder({ favs, describe, onChange: (list) => { favs = list; removed = null; saveFavs(); redraw(); } })) : null,
+    favs.length > 1 ? nearestFirst() ? noOrder() : item(tr`Ordenar paradas`, () => openOrder({ favs, describe, onChange: (list) => { favs = list; removed = null; saveFavs(); redraw(); } })) : null,
     item(tr`Quitar de favoritas`, () => { removed = { s, i }; favs.splice(i, 1); saveFavs(); redraw(); })), btn(tr`Cerrar`, () => dialog.close()));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
@@ -401,9 +412,22 @@ async function aroundMe() {
     setup({ at });
   } catch (e) { status.textContent = e.message; }
 }
+/** Las favoritas en el orden elegido en los ajustes. El orden puesto a mano no se pierde. */
+function orderedFavs() {
+  if (!nearestFirst()) return favs;
+  const me = position();
+  const far = (s) => (Number.isFinite(s.lat) ? metres(me, s) : Infinity);
+  return favs.map((s) => [s, far(s)]).sort((a, b) => (a[1] === b[1] ? 0 : a[1] - b[1])).map(([s]) => s);
+}
+const orderNow = () => orderedFavs().map(key).join();
+let shownOrder = '';
+let handled = false; // se han tocado las tarjetas desde que se pintaron: no se mueven solas
+$('#favs').addEventListener('pointerdown', () => { handled = true; }, true);
 function renderHome() {
   boards = [];
-  const cards = favs.map((s) => {
+  shownOrder = orderNow();
+  handled = false;
+  const cards = orderedFavs().map((s) => {
     const title = btn('', () => cardMenu(s), 'open', tr`Opciones de ${s.name}`);
     title.append(el('h2', '', s.name), el('div', 'muted', describe(s)));
     title.oncontextmenu = (e) => { e.preventDefault(); if (!document.querySelector('dialog[open]')) cardMenu(s); }; // mantener pulsado
@@ -860,6 +884,11 @@ const guide = createGuide({ box: $('#guide'), el, btn, badge, trips: () => usual
 
 /* Navegación */
 let view = 'home';
+onPosition(() => {
+  if (view === 'trip') renderUsual();
+  const settings = document.querySelector('.prefs[open]');
+  if (view === 'home' && orderNow() !== shownOrder && (settings || (!handled && scrollY < 50 && !document.querySelector('dialog[open]')))) redraw();
+});
 // Al abrir la app se vuelve a la última sección usada; un enlace a algo concreto manda.
 if (['', '#/'].includes(location.hash) && ['#/ir', '#/cerca'].includes(load(LAST_KEY, ''))) history.replaceState(null, '', load(LAST_KEY));
 function route() {
@@ -889,7 +918,7 @@ function route() {
   if (view === 'cards') cards.show(kind);
   if (view === 'guide' && stops.length) guide.show(stops); else guide.leave();
   if (view === 'follow') follow.show(); else follow.leave();
-  if (view === 'home') renderHome();
+  if (view === 'home') { renderHome(); locate(); }
   if (view === 'stop') { let code = ''; try { code = decodeURIComponent(id ?? ''); } catch { /* enlace mal formado */ } renderStop(kind, code); }
   if (view === 'near' && stops.length) {
     const place = kind && readEnd(kind);
@@ -901,7 +930,7 @@ function route() {
   if (sections[view]) store(LAST_KEY, sections[view]);
   refreshBoards();
 }
-const refresh = () => (view === 'trip' ? Promise.all([renderUsual(), chosenTime() && $('#plans').children.length ? null : calculate()]) : view === 'near' ? near.refresh() : refreshBoards());
+const refresh = () => (view === 'trip' ? Promise.all([renderUsual(), chosenTime() && $('#plans').children.length ? null : calculate()]) : view === 'near' ? near.refresh() : view === 'home' ? Promise.all([locate(), refreshBoards()]) : refreshBoards());
 
 /* Versión de la app: se compara cada archivo en uso con el publicado */
 const running = new Map(); // archivo: su versión (ETag) al abrir la app

@@ -3,6 +3,7 @@ import { metres, walkMinutes } from './planner.js';
 import { planByStop } from './combine.js';
 import { effort } from './cambios.js';
 import { whereAmI } from './places.js';
+import { locate as checkLocation, useLocation } from './ubicacion.js';
 import { tr, lang } from './i18n.js';
 
 const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 } }; // metros y paradas de cada red
@@ -226,8 +227,9 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     async show(place) {
       if (place) { setFrom(place); return; }
       if (from) { compute(true); return; }
-      const state = await navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state, () => 'prompt');
-      if (state === 'granted') locate();
+      await checkLocation();
+      if (from) return; // ha elegido otro sitio mientras tanto
+      if (useLocation()) locate();
       else { status.textContent = tr`Pulsa el botón de ubicación o escribe dónde estás.`; $('#hereField').hidden = false; }
     },
     refresh: () => compute(false),

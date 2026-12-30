@@ -2,6 +2,7 @@
 import { closeOutside } from './dialog.js';
 import { shown } from './access.js';
 import { placesSection } from './lugares.js';
+import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
 import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
@@ -11,7 +12,10 @@ export function setTheme(theme) {
   document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#faf7fd' : '#120e1f';
 }
 
-/** Cada opción: título, valores [valor, texto, nombre completo para lectores de pantalla], el actual y qué hacer al elegir otro. */
+const BLOCKED = tr`El navegador no deja usar la ubicación. Permítela para esta página en los ajustes del navegador o del móvil.`;
+
+/** Cada opción: título, valores [valor, texto, nombre completo para lectores de pantalla], el actual y qué hacer al elegir otro.
+ * `note`: explicación debajo. Si `pick` devuelve una promesa, al acabar se vuelven a pintar todas, con el aviso que traiga. */
 const options = () => [
   {
     title: tr`Lengua`,
@@ -26,6 +30,20 @@ const options = () => [
     pick: (theme) => { save('tema', theme); setTheme(theme); },
   },
   {
+    title: tr`Usar mi ubicación`,
+    values: [['si', tr`Sí`], ['no', tr`No`]],
+    current: useLocation() ? 'si' : 'no',
+    note: locationOff() ? tr`La app no la usa, salvo si tocas un botón de ubicación.` : tr`Para «Cerca de mí», ordenar tus paradas y empezar los trayectos donde estás. La app no la guarda.`,
+    pick: (value) => setLocation(value === 'si').then((ok) => (ok ? '' : BLOCKED)),
+  },
+  {
+    title: tr`Orden de las paradas`,
+    values: [['cerca', tr`Por cercanía`], ['mio', tr`Mi orden`]],
+    current: wantsNearest() ? 'cerca' : 'mio',
+    note: wantsNearest() && !useLocation() ? tr`Sin tu ubicación se usa tu orden.` : '',
+    pick: (value) => setOrder(value).then((ok) => (ok ? '' : BLOCKED)),
+  },
+  {
     title: tr`Mostrar accesibilidad`,
     values: [['si', tr`Sí`], ['no', tr`No`]],
     current: shown() ? 'si' : 'no',
@@ -34,7 +52,7 @@ const options = () => [
 ];
 
 /** Título y fila de botones, de los que solo hay uno elegido. */
-function section({ title, values, current, pick }) {
+function section({ title, values, current, pick, note }, repaint) {
   const head = document.createElement('h2');
   head.textContent = title;
   const row = document.createElement('div');
@@ -50,11 +68,16 @@ function section({ title, values, current, pick }) {
     b.onclick = () => {
       if (b.getAttribute('aria-pressed') === 'true') return;
       for (const x of row.children) x.setAttribute('aria-pressed', x === b);
-      pick(value);
+      pick(value)?.then?.((problem) => repaint(title, problem));
     };
     return b;
   }));
-  return [head, row];
+  if (!note) return [head, row];
+  const text = document.createElement('p');
+  text.className = 'muted';
+  text.setAttribute('role', 'status');
+  text.textContent = note;
+  return [head, row, text];
 }
 
 /** Botón «Actualizar app». `update` busca una versión nueva y, si la hay, recarga; si no, devuelve false. */
@@ -81,7 +104,14 @@ export function openSettings({ update }) {
   close.type = 'button';
   close.textContent = tr`Cerrar`;
   close.onclick = () => dialog.close();
-  dialog.append(placesSection(), ...options().flatMap(section), updateButton(update), close);
+  const list = document.createElement('div');
+  list.className = 'prefList';
+  const paint = (title, problem) => {
+    list.replaceChildren(...options().flatMap((o) => section(problem && o.title === title ? { ...o, note: problem } : o, paint)));
+    if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+  };
+  paint();
+  dialog.append(placesSection(), list, updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

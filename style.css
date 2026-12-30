@@ -277,3 +277,5 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .remember{display:grid;gap:4px;padding:8px 0;border-top:1px solid var(--line)}
 .planGuide{position:absolute;left:8px;bottom:8px;background:var(--bg);color:var(--more);font-weight:600}
 .track2+.lineName{margin-top:18px}
+.prefList{display:flex;flex-direction:column;gap:10px;flex:none}.prefList p{margin:0;font-size:.875rem}.usualItem .flip{width:40px;border:0;background:none;color:var(--muted)}
+.days li .off{opacity:.5}.days .why{margin:0;padding:0 12px;font-size:.875rem}.days .why:not(:empty){padding-bottom:8px}

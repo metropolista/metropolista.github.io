@@ -1,5 +1,6 @@
 // Seguimiento de un trayecto en marcha. Todo lo que necesita se guarda al empezar, así que funciona sin internet.
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
+import { locationOff } from './ubicacion.js';
 import { metres } from './planner.js';
 import { loadDoors } from './access.js';
 import { walkLink } from './maps.js';
@@ -135,7 +136,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   }
   function run() {
     if (!trip || watch != null) return;
-    if (navigator.geolocation) {
+    if (navigator.geolocation && !locationOff()) {
       watch = navigator.geolocation.watchPosition(located, (e) => {
         problem = e.code === 1 ? tr`La app no tiene permiso para usar tu ubicación.` : '';
         draw();
