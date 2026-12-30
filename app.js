@@ -15,6 +15,7 @@ import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayName, hh
 import { planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
+import { walkLink } from './maps.js';
 import { tr, lang } from './i18n.js';
 import { openSettings, setTheme } from './ajustes.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
@@ -591,10 +592,19 @@ function openTrip(from, to, mode) {
 }
 
 const stationName = (id) => find('metro', id)?.name ?? tr`estación ${id}`;
-function step(l, target0) {
+/** Parada donde empieza ('from') o acaba ('to') un trayecto. La EMT no siempre da su número: entonces, por el nombre. */
+function rideEnd(l, side) {
+  if (!l || l.mode === 'walk') return null;
+  const id = l[`${side}Id`] ?? l[side] ?? (side === 'from' ? l.stopId : null);
+  const name = norm(l[`${side}Name`]);
+  return stops.find((s) => s.kind === l.mode && s.id === String(id)) ?? (name ? stops.find((s) => s.kind === l.mode && norm(s.name) === name) : null);
+}
+function step(l, target0, i, legs, origin) {
   if (l.mode === 'walk') {
     const target = l.toName || (l.to ? stationName(l.to) : target0.name);
-    return el('li', '', tr`Anda ${l.min} min hasta ${/transit link|street/i.test(target) ? tr`la parada` : target}`);
+    const where = /transit link|street/i.test(target) ? tr`la parada` : target;
+    const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
+    return el('li', '', tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(a, z, where) : null);
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
@@ -653,7 +663,7 @@ function planCard(p, target = trip.to, origin = trip.from) {
   if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
   return el('article', 'card',
     el('div', 'top', el('h2', 'leaves', ...leaving(p)), el('div', 'when', later ? tr`Llegas ${hhmm(p.base + p.arrive)}` : p.confirmed ? tr`Llegas ~${clock(p.arrive)}` : tr`~${p.arrive} min o más`)),
-    chain, el('ol', 'steps', ...p.legs.map((l) => step(l, target))),
+    chain, el('ol', 'steps', ...p.legs.map((l, i) => step(l, target, i, p.legs, origin))),
     !later && p.confirmed && rides.every((l) => l.time) ? btn(tr`Iniciar trayecto`, (e) => startTrip(e.target, p, origin, target), 'go') : null);
 }
 async function startTrip(b, p, from, to) {

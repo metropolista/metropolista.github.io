@@ -1,6 +1,7 @@
 // Seguimiento de un trayecto en marcha. Todo lo que necesita se guarda al empezar, así que funciona sin internet.
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
 import { metres } from './planner.js';
+import { walkLink } from './maps.js';
 import { tr } from './i18n.js';
 
 const KEY = 'trayecto-v1';
@@ -164,6 +165,11 @@ export function createFollow({ $, el, btn, badge, onChange }) {
 
   function end() { halt(); trip = null; fix = null; forget(); onChange(); location.hash = '#/ir'; }
 
+  /** Enlace a Maps del tramo a pie que empieza en el punto `j`. El primero y el que se está andando salen de donde esté la persona. */
+  function mapsLink(j, now) {
+    const [a, c] = [trip.nodes[j], trip.nodes[j + 1]].map((n) => { const [kind, id] = n.key.split(':'); return { ...n, kind, id }; });
+    return walkLink(j && !now ? a : null, c, c.name);
+  }
   /** Lo que hay que hacer ahora. */
   function headline(p, est, now, sure) {
     const { nodes } = trip;
@@ -206,6 +212,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const card = el('article', `card now${h.alert ? ' alert' : ''}`,
       el('h2', '', h.title),
       el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Dirección ${h.ride.dest}. ${h.text}` : h.text)),
+      nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
       trust(now),
       late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${nodes[late].name}.`) : null);
     const list = el('ol', 'path', ...nodes.map((n, j) => {
@@ -218,6 +225,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       if (e && e.mode !== 'walk') li.style.setProperty('--ride', getComputedStyle(lineColor(e)).backgroundColor);
       if (j === p.i && p.f) { const dot = el('i', 'dot'); dot.style.top = `${Math.round(p.f * 100)}%`; li.append(dot); }
       if (state === 'here') li.setAttribute('aria-current', 'step');
+      if (e?.mode === 'walk' && j > p.i) li.append(...[mapsLink(j)].filter(Boolean)); // el de ahora va en la tarjeta
       return li;
     }));
     const past = p.i - 1; // se deja a la vista la anterior

@@ -238,7 +238,8 @@ nav{z-index:3}
 .placeIcon{flex:none;display:grid;color:var(--more)}.placeIcon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.placeChip .placeIcon{color:inherit}
 .placeEdit{margin:calc(10px + env(safe-area-inset-top)) auto auto;border-radius:16px;max-height:92dvh}.placeEdit p{margin:0}.placeEdit .placeChips{margin-top:8px}.placeEdit .results{margin-top:6px}.placeEdit .actions .main{flex:1}.placeEdit p:empty{display:none}
 .placeEdit .results strong,.placeEdit .results .muted{display:block}
-.here{flex:none;width:48px;padding:0;display:grid;place-items:center;border-color:var(--more);color:var(--more)}.here svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;border-color:var(--more);color:var(--more)}button.here svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .myPlaces{display:grid;gap:8px;flex:none}.myPlaces p{margin:0}.myPlaces ul{overflow:visible}.myPlaces li+li{border-top:1px solid var(--line)}.myPlaces .actions button{flex:1}
 .myPlaces li button{justify-content:flex-start;gap:12px;padding:8px 2px}.placeText{min-width:0}.placeText>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .prefs .choice{flex:none}
+.maps{display:inline-block;padding:8px 0;margin:-8px 0;color:var(--more);font-weight:600;white-space:nowrap}.now .maps{padding:10px 0;margin:-4px 0 4px}.path .maps{position:relative;z-index:1;padding:4px 4px 12px;margin:-6px 0 0;font-size:.875rem}
