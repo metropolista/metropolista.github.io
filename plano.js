@@ -1,5 +1,6 @@
 // Plano esquemático del metro y el tranvía, dibujado para la app a partir de las estaciones y líneas del GTFS.
 // No copia el plano oficial: las posiciones de aquí abajo son propias. Unidades del dibujo, con la y hacia abajo.
+import { placeLabels } from './rotulos.js';
 import { loadZones } from './zones.js';
 import { tr } from './i18n.js';
 
@@ -12,7 +13,7 @@ function run(ids, x, y, dx, dy, label) {
 run('182', 34, 900, 0, 0, 'below');
 run('181 180 179 178 177 76 75 74 73', 124, 900, 44, 0, 'downLeft');
 run('183 184 188 185 186', 84, 820, 0, -34, 'right');
-run('25', 520, 900, 0, 0, 'aboveRight');
+run('25', 520, 900, 0, 0, 'belowLeft');
 run('71', 660, 900, 0, 0, 'belowLeft');
 run('70', 750, 900, 0, 0, 'above');
 run('69', 830, 900, 0, 0, 'aboveRight');
@@ -83,8 +84,6 @@ const STROKES = [
   ['10', ['190', '191', '192', '193', '194', '195', '196', '197']],
 ];
 const WALKS = [['190', '71'], ['190', '108']]; // cambios andando
-// Nombres que se ven con el plano entero, a tamaño grande.
-const MAIN = new Set('182 186 54 39 64 114 1 107 197 29 67 70 123 132 126'.split(' '));
 const SPLIT = { 115: ['Ll. Llarga -', 'Terramelar'], 130: ['Estadi Ciutat', 'de València'], 68: ['Facultats -', 'Manuel Broseta'] };
 const HUBS = new Set(['25', '29', '67', '69', '70', '88', '123']); // donde se cambia de línea
 export const PLACED = pos;
@@ -113,12 +112,6 @@ const node = (tag, attrs = {}, text) => {
   if (text != null) n.textContent = text;
   return n;
 };
-const LABEL = { // desplazamiento, alineación y giro del nombre
-  right: [15, 5, 'start', 0], left: [-15, 5, 'end', 0], above: [0, -20, 'middle', 0], below: [0, 31, 'middle', 0],
-  aboveRight: [14, -20, 'start', 0], belowRight: [15, 24, 'start', 0], belowLeft: [-12, 22, 'end', 0],
-  upRight: [2, -14, 'start', -45], downLeft: [4, 22, 'end', -45], downRight: [-4, 20, 'start', 45],
-};
-
 export function createPlan({ box, el, btn, badge, open, guide }) {
   let svg = null;
   let stage = null;
@@ -126,6 +119,11 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
   const chosen = new Set(); // líneas a la vista; ninguna: todas
   let zonesOn = false;
   const bounds = { x: -110, y: 10, w: 1540, h: 1700 };
+  let places = []; // estaciones dibujadas: { id, x, y, r, side, parts, zone, lines, g, text, nums }
+  let segments = []; // tramos dibujados: { l, a, z }
+  let laid = ''; // con qué escala y líneas se colocaron los nombres
+  let moving = 0; // animación en curso
+  let touched = false; // movido a mano desde que se encajó
 
   const size = () => [stage.clientWidth, stage.clientHeight];
   let before = [0, 0]; // tamaño con el que se dibujó por última vez
@@ -141,27 +139,131 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
     view.x = Math.min(bounds.x + bounds.w, Math.max(bounds.x, view.x + w / view.k / 2)) - w / view.k / 2;
     view.y = Math.min(bounds.y + bounds.h, Math.max(bounds.y, view.y + h / view.k / 2)) - h / view.k / 2;
     svg.setAttribute('viewBox', `${view.x} ${view.y} ${w / view.k} ${h / view.k}`);
-    const far = view.k < 0.55;
-    svg.classList.toggle('far', far);
-    svg.style.setProperty('--big', `${Math.min(46, 12 / view.k)}px`);
+    svg.classList.toggle('far', view.k < 0.55);
+    label();
   }
-  function fit() {
+
+  /* Nombres: se colocan de nuevo cuando cambia la escala lo bastante, no al arrastrar, para que no bailen. */
+  const STEP = Math.log(1.1);
+  const stepOf = (k) => Math.exp(Math.round(Math.log(k) / STEP) * STEP);
+  const ruler = document.createElement('canvas').getContext('2d');
+  const widths = new Map();
+  const wide = (text, bold) => {
+    const id = `${bold ? 'b' : ''}${text}`;
+    if (!widths.has(id)) {
+      ruler.font = `${bold ? 700 : 400} 100px ${getComputedStyle(document.body).fontFamily}`;
+      widths.set(id, ruler.measureText(text).width / 100);
+    }
+    return widths.get(id);
+  };
+  const on = (list) => !chosen.size || list.some((l) => chosen.has(l));
+  // La 56 solo es final de la 9: con todas las líneas a la vista no destaca.
+  /** Cambios de línea primero, por número de líneas; luego los finales de línea y, al final, el resto. */
+  const rank = (p) => (HUBS.has(p.id) ? 100 + p.lines.length : p.ends.some((l) => (chosen.size ? chosen.has(l) : p.id !== '56')) ? 50 : 0);
+  function arrange(k) {
+    const font = Math.min(15, 11.5 + k * 2.5);
+    const items = places.filter((p) => on(p.lines)).map((p) => {
+      const r = rank(p);
+      const zone = zonesOn && p.zone ? ` ${p.zone}` : '';
+      const rows = p.parts.map((t, i) => wide(t, r > 0) + (zone && i === p.parts.length - 1 ? wide(zone, true) : 0));
+      // Al acercarse salen los números de línea: primero donde se cambia, luego donde pasan varias y después en todas.
+      const nums = (k > 1.2 && !chosen.size) || (k > 0.85 && p.lines.length > 1) || (HUBS.has(p.id) && (chosen.size || k > 0.5));
+      return { p, rank: r, id: p.id, x: p.x * k, y: p.y * k, r: Math.max(3, p.r * k), side: p.side, w: Math.max(...rows) * font + 2, h: p.parts.length * font * 1.12, must: r > 0, extra: nums ? [p.lines.length * 18, 19] : null };
+    }).sort((a, b) => b.rank - a.rank);
+    const lines = segments.filter((s) => on([s.l])).map((s) => ({ a: s.a.map((n) => n * k), z: s.z.map((n) => n * k), half: 3.3 * k }));
+    return { font, items, got: placeLabels(items, lines, touched || !frame ? null : { x: frame.x * k, y: frame.y * k, x2: frame.x2 * k, y2: frame.y2 * k }) };
+  }
+  function label() {
+    const k = stepOf(view.k);
+    const id = `${k}|${[...chosen]}|${zonesOn}|${touched ? '' : [frame.x, frame.x2]}`;
+    if (touched && laid.startsWith(`${k}|${[...chosen]}|${zonesOn}|`)) return; // al arrastrar no cambian de sitio
+    if (id === laid) return;
+    laid = id;
+    const { font, items, got } = arrange(k);
+    const important = new Map(items.map((i) => [i.id, i.rank > 0]));
+    svg.style.setProperty('--font', `${font / k}px`);
+    svg.style.setProperty('--halo', `${3.5 / k}px`);
+    for (const p of places) {
+      const spot = got.get(p.id);
+      p.g.classList.toggle('named', !!spot);
+      p.g.classList.toggle('main', !!important.get(p.id));
+      p.g.classList.toggle('numbered', !!spot?.extra);
+      if (!spot) continue;
+      const place = (b) => `translate(${p.x} ${p.y})${b.turn ? ` rotate(${b.turn * 180 / Math.PI})` : ''} translate(${b.lx / k} ${b.ly / k})`;
+      const { box, extra } = spot;
+      p.text.setAttribute('transform', place(box));
+      p.text.setAttribute('text-anchor', box.anchor);
+      const x = { start: 0, middle: box.w / 2, end: box.w }[box.anchor] / k;
+      p.rows.forEach((t, i) => { t.setAttribute('x', x); t.setAttribute('y', (font * (0.86 + i * 1.12)) / k); });
+      if (extra) {
+        p.nums.setAttribute('transform', `${place(extra)} scale(${1 / k})`);
+        for (const t of p.nums.querySelectorAll('text')) t.setAttribute('transform', `rotate(${-extra.turn * 180 / Math.PI} ${t.getAttribute('x')} 10)`); // las cifras, siempre derechas
+      }
+    }
+  }
+
+  let frame = null; // parte del dibujo que se ve tras encajar, sin los botones: los nombres no se salen de ahí
+  /** Vista en la que caben las líneas elegidas, o todas, lo más grande posible. */
+  function best() {
     const [w, h] = size();
-    const k = whole();
-    view = { k, x: bounds.x - (w / k - bounds.w) / 2, y: bounds.y - (h / k - bounds.h) / 2 };
-    apply();
+    const pts = segments.filter((s) => on([s.l])).flatMap((s) => [s.a, s.z]);
+    const [xs, ys] = [0, 1].map((i) => pts.map((p) => p[i]));
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    const [bw, bh] = [Math.max(...xs) - x, Math.max(...ys) - y];
+    const b = stage.querySelector('.planGuide') ? 58 : 6; // el botón de abajo, si lo hay
+    // Arriba están los botones: se deja sitio a su izquierda o debajo, lo que dé un plano mayor.
+    const [a] = [{ t: 58, r: 58 }, { t: 106, r: 6 }].map(({ t, r }) => {
+      const [fw, fh] = [w - 6 - r, h - t - b];
+      const k = Math.min(1.6, (fw - 28) / bw, (fh - 40) / bh);
+      return { k, left: 6, t, fw, fh };
+    }).sort((p, q) => q.k - p.k);
+    const { k, left, t, fw, fh } = a;
+    const [fx, fy] = [x + bw / 2 - fw / k / 2, y + bh / 2 - fh / k / 2];
+    frame = { x: fx, y: fy, x2: fx + fw / k, y2: fy + fh / k };
+    return { k, x: fx - left / k, y: fy - t / k };
+  }
+  function fit() { stop(); touched = false; view = best(); apply(); }
+  const stop = () => { cancelAnimationFrame(moving); moving = 0; };
+  /** Lleva la vista poco a poco hasta las líneas elegidas. */
+  function glide() {
+    stop();
+    touched = false;
+    const to = best();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { view = to; apply(); return; }
+    const from = { ...view };
+    const [w, h] = size();
+    const mid = (v) => [v.x + w / v.k / 2, v.y + h / v.k / 2];
+    const [a, b] = [mid(from), mid(to)];
+    let start = null;
+    const frame = (now) => {
+      start ??= now;
+      const t = Math.min(1, (now - start) / 450);
+      const e = 1 - (1 - t) ** 3;
+      const k = from.k * (to.k / from.k) ** e;
+      // El centro avanza al ritmo de la escala, para que no dé un rodeo.
+      const m = Math.abs(to.k - from.k) < 1e-3 ? e : (1 / from.k - 1 / k) / (1 / from.k - 1 / to.k);
+      view = { k, x: a[0] + (b[0] - a[0]) * m - w / k / 2, y: a[1] + (b[1] - a[1]) * m - h / k / 2 };
+      apply();
+      moving = t < 1 ? requestAnimationFrame(frame) : 0;
+    };
+    moving = requestAnimationFrame(frame);
   }
   /** Acerca o aleja dejando quieto el punto (px, py) de la pantalla. */
   function zoom(f, px = size()[0] / 2, py = size()[1] / 2) {
+    stop();
+    touched = true;
     const k = Math.min(3, Math.max(whole(), view.k * f));
-    if (k === whole()) { fit(); return; }
     view.x += px / view.k - px / k;
     view.y += py / view.k - py / k;
     view.k = k;
     apply();
   }
 
-  function draw(stops, zones, colorOf) {
+  function draw(stops, zones, colorOf, inkOf) {
+    places = [];
+    segments = [];
+    laid = '';
+    const near = {}; // línea y estación: vecinas, para saber dónde acaba cada línea
     const served = {}; // estación: líneas
     const ends = {}; // línea y estación: puntas de sus tramos, para unirlas
     const wide = {}; // estación: extremos del distintivo
@@ -173,6 +275,8 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
       list.forEach((l, i) => {
         const o = (i - (list.length - 1) / 2) * W;
         const pts = shifted(points, o);
+        pts.slice(1).forEach((z, n) => segments.push({ l, a: pts[n], z }));
+        path.filter((id) => typeof id === 'string').forEach((id, n, ids) => { for (const x of [ids[n - 1], ids[n + 1]]) if (x) (near[`${l} ${id}`] ??= new Set()).add(x); });
         lines.append(node('path', { d: `M${pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}`, 'data-l': l, stroke: colorOf(l) }));
         path.forEach((id, n) => {
           if (typeof id !== 'string') return;
@@ -192,18 +296,22 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
     for (const [id, p] of Object.entries(pos)) {
       const label = name.get(id);
       if (!label || !served[id]) continue;
-      const g = node('g', { class: MAIN.has(id) ? 'main' : '', 'data-id': id, 'data-ls': [...served[id]].join(' '), tabindex: 0, role: 'link', 'aria-label': `${label}, ${served[id].size > 1 ? tr`líneas` : tr`línea`} ${[...served[id]].join(', ')}` });
+      const g = node('g', { 'data-id': id, 'data-ls': [...served[id]].join(' '), tabindex: 0, role: 'link', 'aria-label': `${label}, ${served[id].size > 1 ? tr`líneas` : tr`línea`} ${[...served[id]].join(', ')}` });
       const w = wide[id];
       g.append(node('circle', { cx: p.x, cy: p.y, r: 18, class: 'hit' }));
       if (HUBS.has(id)) g.append(node('circle', { cx: p.x, cy: p.y, r: 8 + w.n * 2, class: 'hub' }));
       else g.append(node('path', { d: `M${w.a}L${w.b}`, class: 'dotEdge' }), node('path', { d: `M${w.a}L${w.b}`, class: 'dot' }));
-      const [dx, dy, anchor, turn] = LABEL[p.label];
       const parts = SPLIT[id] ?? [label];
-      const t = node('text', { x: 0, y: 0, 'text-anchor': anchor, transform: `translate(${p.x + dx} ${p.y + dy - (parts.length - 1) * 8})${turn ? ` rotate(${turn})` : ''}` });
-      parts.forEach((x, i) => t.append(node('tspan', i ? { x: 0, dy: 16 } : {}, x)));
-      const z = zones?.get(id);
-      if (z) t.append(node('tspan', { class: 'z' }, ` ${z.replace(' ', '·')}`));
-      g.append(t);
+      const text = node('text');
+      const rows = parts.map((x) => node('tspan', {}, x));
+      text.append(...rows);
+      const zone = zones?.get(id)?.replace(' ', '·');
+      if (zone) rows.at(-1).append(node('tspan', { class: 'z' }, ` ${zone}`));
+      const ls = [...served[id]].sort((a, b) => a - b);
+      const nums = node('g', { class: 'nums' });
+      ls.forEach((l, i) => nums.append(node('circle', { cx: 8.5 + i * 18, cy: 10, r: 8, fill: colorOf(l) }), node('text', { x: 8.5 + i * 18, y: 13.6, style: `fill:${inkOf(l)}` }, l)));
+      g.append(text, nums);
+      places.push({ id, x: p.x, y: p.y, r: HUBS.has(id) ? 10 + w.n * 2 : 5.5 + (w.n - 1) * W / 2, side: p.label, parts, rows, zone, lines: ls, ends: id === '115' ? [] : ls.filter((l) => near[`${l} ${id}`].size === 1), g, text, nums });
       dots.append(g);
     }
     svg.replaceChildren(lines, dots);
@@ -211,7 +319,7 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
   function filter() {
     svg.classList.toggle('some', chosen.size > 0);
     svg.querySelectorAll('[data-l]').forEach((n) => n.classList.toggle('off', chosen.size > 0 && !chosen.has(n.dataset.l)));
-    svg.querySelectorAll('[data-ls]').forEach((n) => n.classList.toggle('off', chosen.size > 0 && !n.dataset.ls.split(' ').some((l) => chosen.has(l))));
+    for (const p of places) p.g.classList.toggle('off', !on(p.lines));
     // Las líneas elegidas, por encima de las demás.
     const g = svg.querySelector('.planLines');
     svg.querySelectorAll('.planLines [data-l]:not(.off)').forEach((n) => { if (chosen.size) g.append(n); });
@@ -224,6 +332,7 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
     const local = (e) => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     stage.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button')) return;
+      stop();
       if (!down.size) moved = 0;
       down.set(e.pointerId, local(e));
       stage.setPointerCapture(e.pointerId);
@@ -243,6 +352,7 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
         zoom(gap(now) / gap(old), ...b);
         moved = 99;
       } else {
+        touched ||= moved > 8;
         view.x -= (now[0] - old[0]) / view.k;
         view.y -= (now[1] - old[1]) / view.k;
         apply();
@@ -278,12 +388,13 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
           b.setAttribute('aria-pressed', chosen.has(String(n)));
           chips.classList.toggle('some', chosen.size > 0);
           filter();
+          glide();
         }, '', tr`Línea ${n}`);
         b.setAttribute('aria-pressed', 'false');
         b.append(badge('metro', String(n)));
         chips.append(b);
       }
-      const zone = btn(tr`Zonas`, () => { zonesOn = !zonesOn; svg.classList.toggle('zones', zonesOn); zone.setAttribute('aria-pressed', zonesOn); }, 'planZones');
+      const zone = btn(tr`Zonas`, () => { zonesOn = !zonesOn; svg.classList.toggle('zones', zonesOn); zone.setAttribute('aria-pressed', zonesOn); label(); }, 'planZones');
       zone.setAttribute('aria-pressed', zonesOn);
       stage = el('div', 'planStage');
       svg = node('svg', { 'aria-label': tr`Plano del metro y el tranvía` });
@@ -292,25 +403,25 @@ export function createPlan({ box, el, btn, badge, open, guide }) {
       box.replaceChildren(chips, stage);
       gestures();
       addEventListener('resize', () => { if (stage.clientWidth) tall(); });
-      new ResizeObserver(() => { // al girar el móvil se conserva el centro, o el plano entero
+      new ResizeObserver(() => { // al girar el móvil se conserva el centro, o se vuelve a encajar si no se ha movido a mano
         const now = size();
         if (!now[0] || now.join() === before.join()) return;
         if (!view) return;
-        const full = view.k <= Math.min(before[0] / bounds.w, before[1] / bounds.h) * 1.05;
+        if (!touched) { fit(); return; }
         view.x += (before[0] - now[0]) / view.k / 2;
         view.y += (before[1] - now[1]) / view.k / 2;
-        if (full) fit(); else apply();
+        apply();
       }).observe(stage);
     }
     tall();
     // El color de cada línea sale de su distintivo, para no repetirlo aquí.
     const colors = {};
-    for (const b of box.querySelectorAll('.planChips .badge')) colors[b.textContent] = getComputedStyle(b).backgroundColor;
-    draw(stops, zones, (l) => colors[l]);
+    for (const b of box.querySelectorAll('.planChips .badge')) colors[b.textContent] = getComputedStyle(b);
+    draw(stops, zones, (l) => colors[l].backgroundColor, (l) => colors[l].color);
     svg.classList.toggle('zones', zonesOn);
     box.querySelector('.planZones').setAttribute('aria-pressed', zonesOn);
     filter();
-    if (view) apply(); else fit();
+    if (view && touched) apply(); else fit();
   }
   return { show };
 }
