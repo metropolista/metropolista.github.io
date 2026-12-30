@@ -4,17 +4,18 @@ import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightN
 import { fetchMetroLive } from '../sources.js';
 import { planCombined } from '../combine.js';
 import { metres, walkMinutes } from '../planner.js';
+import { addressAt, findAddress, searchPlaces } from '../places.js';
 
 const APP = 'https://metropolista.github.io/';
 setBase(APP);
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.0.0' };
+const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.1.0' };
 const INSTRUCTIONS = 'Metro y tranvía de Metrovalencia y autobuses de la EMT de València: salidas (el metro, con retrasos en directo; el bus, según horario, con el directo en la app) y trayectos que combinan metro y bus. '
-  + 'Las horas son de València. Si la persona da una dirección o un lugar que no es una parada, pasa sus coordenadas como "latitud,longitud,nombre". '
+  + 'Las horas son de València. Si la persona da una dirección, pásala tal como la ha escrito, con calle y número ("Calle Colón 27"): Metropolista busca el punto. No estimes nunca coordenadas; pásalas solo si vienen de la ubicación de la persona o de esta misma herramienta. Di siempre a qué dirección lleva el trayecto. '
   + 'Responde breve y termina siempre con el enlace de Metropolista que devuelve la herramienta, en Markdown, para abrir la app con la consulta ya puesta. Para ayudar a elegir paradas favoritas, pregunta por casa, trabajo u otros sitios habituales, usa buscar_parada con cada uno, propone pocas (primero metro, luego bus) y da el enlace de favoritas solo con las elegidas. No es un servicio oficial.';
 
-const PLACE = 'Nombre de estación o parada ("Xàtiva"), número de parada de bus ("2221"), código devuelto por buscar_parada ("metro:71") o coordenadas con nombre opcional ("39.4702,-0.3768,Casa").';
+const PLACE = 'Nombre de estación o parada ("Xàtiva"), número de parada de bus ("2221"), código devuelto por buscar_parada ("metro:71") o dirección con calle y número, y municipio si no es València ("Calle Colón 27"). Coordenadas ("39.4702,-0.3768,Mi ubicación") solo si son la ubicación real de la persona o las ha devuelto esta herramienta: no las estimes.';
 const DATE = { type: 'string', description: 'Día AAAA-MM-DD en València. Por defecto, hoy.' };
 const NETS = { metro_y_bus: ['metro', 'bus'], metro: ['metro'], bus: ['bus'] };
 const LINK_MODE = { metro_y_bus: 'both', metro: 'metro', bus: 'bus' };
@@ -22,7 +23,7 @@ const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: t
 const TOOLS = [
   {
     name: 'buscar_parada', title: 'Buscar parada', annotations: readOnly,
-    description: 'Busca estaciones de metro y paradas de bus de València por nombre o número, o las más cercanas a unas coordenadas. Sirve para aclarar un nombre ambiguo o para proponer paradas favoritas cerca de casa.',
+    description: 'Busca estaciones de metro y paradas de bus de València por nombre o número, o las más cercanas a una dirección. Sirve para aclarar un nombre ambiguo o para proponer paradas favoritas cerca de casa.',
     inputSchema: {
       type: 'object', required: ['lugar'], additionalProperties: false,
       properties: { lugar: { type: 'string', maxLength: 120, description: PLACE }, medio: { type: 'string', enum: Object.keys(NETS), description: 'Por defecto, metro_y_bus.' } },
@@ -62,7 +63,7 @@ const TOOLS = [
 class Hint extends Error {}
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const code = (s) => `${s.kind}:${s.id}`;
-const label = (s) => (s.kind === 'place' ? s.name : `${s.name} (${s.kind === 'metro' ? 'metro' : `bus, parada ${s.id}`}, ${s.lines.length > 1 ? 'líneas' : 'línea'} ${s.lines.join(', ')}) [${code(s)}]`);
+const label = (s) => (s.kind === 'place' ? `${s.name}${s.where ? ` (${s.where})` : ''}` : `${s.name} (${s.kind === 'metro' ? 'metro' : `bus, parada ${s.id}`}, ${s.lines.length > 1 ? 'líneas' : 'línea'} ${s.lines.join(', ')}) [${code(s)}]`);
 
 async function allStops() {
   const nets = await Promise.all(['metro', 'bus'].map(async (kind) => (await json(`horarios/${kind}/paradas.json`)).map(([id, name, lines, lat, lon]) => ({ kind, id, name, lines, lat, lon }))));
@@ -88,11 +89,43 @@ function point(text) {
   if (lat < 39 || lat > 40.2 || lon < -1.2 || lon > 0) throw new Hint('Esas coordenadas quedan fuera del área de València. El orden es latitud,longitud.');
   return { kind: 'place', id: `${lat},${lon}`, name: (m[3] || 'Punto elegido').trim().slice(0, 60), lat, lon, lines: [] };
 }
+/** Un punto no se da por bueno sin decir dónde cae. Con calle y número en el nombre, manda la dirección y no las coordenadas. */
+async function locate(text) {
+  const at = point(text);
+  const got = await findAddress(at ? at.name : text).catch(() => { throw new Hint('El buscador de direcciones no responde y no se puede comprobar el punto. Prueba en un momento o usa el nombre de una parada cercana.'); });
+  if (got?.place) {
+    const { want: { label: extra }, place } = got;
+    const off = at ? metres(at, place) : 0;
+    return { ...place, lines: [], name: extra ? `${extra.slice(0, 40)}, ${place.name}` : place.name, where: `${extra ? `${place.name}, ` : ''}${place.detail}${off > 50 ? `; corregido: las coordenadas recibidas estaban a ${Math.round(off / 10) * 10} m` : ''}` };
+  }
+  if (got) {
+    const asked = `${got.want.text}`;
+    throw new Hint(`No se encuentra el portal exacto de "${asked}".${got.near.length ? ` Parecidas:\n${got.near.map((n) => `- ${n}`).join('\n')}\n` : ' '}Pregunta a la persona cuál es o si falta el municipio, y repite con la dirección completa. No uses coordenadas estimadas.`);
+  }
+  if (!at) return null;
+  const near = await addressAt(at).catch(() => null);
+  return { ...at, where: near ? `punto junto a ${near}` : 'punto sin comprobar' };
+}
+/** Parada, dirección o lugar escrito por la persona. */
+async function findEnd(stops, text) {
+  const exact = matches(stops, text).filter((h) => h.score === 0);
+  if (!exact.length) {
+    const spot = await locate(text);
+    if (spot) return spot;
+  }
+  const sure = exact.length || /^\s*((metro|bus):)?\d+\s*$/i.test(text) || matches(stops, text).length;
+  if (sure) return resolve(stops, text);
+  const found = await searchPlaces(text).catch(() => []);
+  const spots = (await Promise.all(found.slice(0, 5).map(async (p) => ({ p, at: await p.locate().catch(() => null) })))).filter(({ at }) => at?.lat);
+  if (!spots.length) return resolve(stops, text); // explica que no hay ninguna
+  // Los lugares por su nombre se confunden con facilidad: los elige la persona.
+  throw new Hint(`"${text}" no es una parada. Si sabes la calle y el número, repite con ellos. Si no, confirma con la persona cuál de estos sitios es y repite con su línea:\n${spots.map(({ p, at }) => `- ${at.lat.toFixed(5)},${at.lon.toFixed(5)},${p.name}${p.detail ? ` (${p.detail})` : ''}`).join('\n')}`);
+}
 function resolve(stops, text, { place = true } = {}) {
   const at = point(text);
   if (at) {
     if (place) return at;
-    throw new Hint('Aquí hace falta una parada. Usa buscar_parada con esas coordenadas para ver las cercanas.');
+    throw new Hint('Aquí hace falta una parada. Usa buscar_parada con ese sitio para ver las cercanas.');
   }
   const [, kind, id] = String(text).trim().match(/^(?:(metro|bus):)?(\d+)$/i) ?? [];
   if (id) {
@@ -101,7 +134,7 @@ function resolve(stops, text, { place = true } = {}) {
     throw new Hint(`No existe la parada ${text}.`);
   }
   const hits = matches(stops, text);
-  if (!hits.length) throw new Hint(`No hay ninguna parada llamada "${text}". Prueba con otro nombre o pasa las coordenadas del lugar.`);
+  if (!hits.length) throw new Hint(`No hay ninguna parada llamada "${text}". Prueba con otro nombre o con la calle y el número.`);
   const top = hits.filter((h) => h.score === hits[0].score);
   // Un nombre exacto de estación gana a las paradas de bus que se llaman parecido.
   if (top.length === 1 || (top[0].score === 0 && top[0].kind === 'metro')) return top[0];
@@ -131,14 +164,15 @@ const soon = (p, ms) => Promise.race([p, new Promise((_, no) => { setTimeout(no,
 const run = {
   async buscar_parada({ lugar, medio = 'metro_y_bus' }) {
     const stops = (await allStops()).filter((s) => NETS[medio].includes(s.kind));
-    const at = point(lugar);
+    const known = matches(stops, lugar);
+    const at = known.some((h) => h.score === 0) ? null : await locate(lugar) ?? (known.length || /^\s*((metro|bus):)?\d+\s*$/i.test(lugar) ? null : await findEnd(stops, lugar));
     if (at) {
       const near = stops.map((s) => ({ s, m: metres(at, s) })).filter((x) => x.m <= 1000).sort((a, b) => a.m - b.m);
       const pick = [...near.filter((x) => x.s.kind === 'metro').slice(0, 3), ...near.filter((x) => x.s.kind === 'bus').slice(0, 8)];
-      if (!pick.length) return `No hay paradas a menos de 1 km.\nMetropolista: ${APP}`;
-      return `Paradas cerca de ${at.name}:\n${pick.map(({ s, m }) => `- ${label(s)}: ${Math.max(1, walkMinutes(m))} min andando. ${APP}#/parada/${s.kind}/${s.id}`).join('\n')}\n${favLink(pick.map((x) => x.s))}`;
+      if (!pick.length) return `No hay paradas a menos de 1 km de ${label(at)}.\nMetropolista: ${APP}`;
+      return `Paradas cerca de ${label(at)}:\n${pick.map(({ s, m }) => `- ${label(s)}: ${Math.max(1, walkMinutes(m))} min andando. ${APP}#/parada/${s.kind}/${s.id}`).join('\n')}\n${favLink(pick.map((x) => x.s))}`;
     }
-    const hits = /^\d+$|^(metro|bus):/i.test(lugar.trim()) ? [resolve(stops, lugar)] : matches(stops, lugar);
+    const hits = /^\d+$|^(metro|bus):/i.test(lugar.trim()) ? [resolve(stops, lugar)] : known;
     if (!hits.length) return `No hay ninguna parada llamada "${lugar}".`;
     return `${hits.slice(0, 12).map((s) => `- ${label(s)}. ${APP}#/parada/${s.kind}/${s.id}`).join('\n')}${hits.length > 12 ? `\nY ${hits.length - 12} más.` : ''}\n${favLink(hits.slice(0, 12))}`;
   },
@@ -193,7 +227,7 @@ const run = {
     const by = early ? arriveBy + 1440 : arriveBy;
     const today = date === now.date;
     const stops = await allStops();
-    const [from, to] = [resolve(stops, origen), resolve(stops, destino)];
+    const [from, to] = await Promise.all([findEnd(stops, origen), findEnd(stops, destino)]);
     if (code(from) === code(to)) throw new Hint('El origen y el destino son el mismo sitio.');
     let minute = leave ? clockOf(leave, 'salir_a') : today ? now.minute : 480;
     if (by != null) minute = Math.max(nowAt, 0, by - 240);

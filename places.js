@@ -11,7 +11,78 @@ const STREET = /^(calle|carrer|c\/|plaza|placa|pza|pl\.|avenida|avinguda|avda|av
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const inside = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && metres(CENTRE, p) < REACH;
 // CartoCiudad escribe las calles en mayúsculas.
-const pretty = (t) => t.replace(/\p{Lu}{3,}/gu, (w) => w[0] + w.slice(1).toLowerCase());
+const pretty = (t) => t.replaceAll('"', "'").replace(/\p{Lu}{3,}/gu, (w) => w[0] + w.slice(1).toLowerCase()).replace(/(?<=[ '])(de|del|la|el|els|les|los|las|l|d|i|y)(?=[ '])/gi, (w) => w.toLowerCase());
+
+/* Direcciones con número: o se encuentra ese portal exacto, o no se da ninguno */
+const WAYS = { // como los llama CartoCiudad: como los escribe la gente
+  calle: 'calle|carrer|c/|c\\.|cl\\.', plaza: 'plaza|plaça|pza\\.?|pl\\.', avenida: 'avenida|avinguda|avda\\.?|avd\\.?|av\\.', paseo: 'paseo|passeig|pg\\.', 'gran via': 'gran v[ií]a|g\\.? ?v\\.',
+  camino: 'camino|cam[ií]', ronda: 'ronda', travesia: 'traves[ií]a|travessia', pasaje: 'pasaje|passatge', carretera: 'carretera|ctra\\.?',
+};
+const WAY = Object.values(WAYS).join('|');
+const ADDRESS = new RegExp(`(?:^|[\\s,;:(-])(${WAY})(?:\\s+|(?<=[/.]))(.*?[^\\s,].*?)[\\s,]+(?:n[ºo°]?\\.? ?|n[uú]m(?:ero|\\.)? ?)?(\\d{1,4})(?![\\d]|\\s+de |\\s+d['’])(.*)$`, 'i');
+const wayOf = (text) => Object.keys(WAYS).find((k) => new RegExp(`^(${WAYS[k]})$`, 'i').test(text.trim()) || norm(text).trim() === k);
+const words = (text) => [...new Set(norm(text).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !['de', 'del', 'la', 'el', 'els', 'les', 'los', 'las', 'l', 'd', 'i', 'y'].includes(w)))].sort().join(' ');
+
+/**
+ * CartoCiudad mezcla los portales del Ayuntamiento con los del Catastro (su `id` lleva «.G46_»), que a veces están mal situados.
+ * Fuera los repetidos del Catastro y los que caen lejos de sus números vecinos: Xàtiva 24 sale a 900 m de Xàtiva 22 y 26.
+ */
+function trusted(list) {
+  const doors = list.filter((a) => a.type === 'portal' && Number(a.lat)).map((a) => ({
+    a, n: Number(a.portalNumber), at: { lat: Number(a.lat), lon: Number(a.lng) }, second: /\.G\d+_/.test(a.id), street: `${words(a.address.split(',')[0].replace(/\s\d.*$/, ''))}|${a.muniCode}`,
+  }));
+  const bad = new Set(doors.filter((d) => {
+    if (d.second && doors.some((x) => !x.second && x.street === d.street && x.n === d.n)) return true;
+    const near = doors.filter((x) => x !== d && x.street === d.street && x.n !== d.n && Math.abs(x.n - d.n) <= 4).map((x) => metres(d.at, x.at));
+    return near.length > 1 && Math.min(...near) > 300;
+  }).map((d) => d.a));
+  return list.filter((a) => !bad.has(a));
+}
+
+/** «Museo, C/ Colón 5, Torrent»: { label: 'Museo', way: 'calle', street: 'Colón', number: 5, town: 'Torrent', text }. Null si no hay calle y número. */
+export function parseAddress(text) {
+  const all = String(text ?? '').normalize('NFC').trim();
+  const m = all.match(ADDRESS);
+  if (!m || !words(m[2])) return null;
+  // Tras el número puede venir el piso o el código postal; el municipio va al final y sin cifras.
+  const rest = m[4].replace(/[()]/g, ',').split(',').map((t) => t.replace(/\b\d{5}\b/, '').trim())
+    .filter((t) => t && !/\d/.test(t) && !/^(val[eè]ncia|españa|espanya|spain|comunitat valenciana|comunidad valenciana|bajo|baix|[a-z]|bis|piso|pis|puerta|porta|planta|esc.*|izq.*|dcha.*|dreta|esquerra)$/i.test(t));
+  const place = all.slice(0, m.index).replace(/[\s,;:(-]+$/, '').trim();
+  return { label: place, way: wayOf(m[1]), street: m[2].replace(/[\s,]+$/, ''), number: Number(m[3]), town: rest[0] ?? '', text: all.slice(m.index).replace(/^[\s,;:(-]+/, '').replace(/^([^(]*)\)$/, '$1') };
+}
+
+/**
+ * El portal exacto de una dirección con calle y número: { place } o, si no está claro, { near: [direcciones parecidas] }.
+ * Null si el texto no es una dirección con número. Falla si el buscador no responde.
+ */
+export async function findAddress(text) {
+  const want = parseAddress(text);
+  if (!want) return null;
+  const found = await get(`${CARTO}/candidates`, { q: `${want.way} ${want.street} ${want.number}, ${want.town || 'València'}`, limit: 25, countrycodes: 'es' });
+  const list = trusted(Array.isArray(found) ? found : []).filter((a) => a.provinceCode === '46' && ['portal', 'callejero'].includes(a.type) && !a.address.includes('[')).map((a) => {
+    const [name, ...rest] = pretty(a.address).split(/, | (?=\()/);
+    const detail = rest.join(', ').replace(/[()]/g, '') || a.muni || '';
+    const [, way = '', street = name, letter] = name.match(new RegExp(`^(${Object.keys(WAYS).join('|')})\\s+(.*?)(?:\\s+\\d+(\\s\\S{1,2})?)?$`, 'i')) ?? [];
+    return { type: a.type, name, detail, way: wayOf(way), letter, streets: street.split('/').map(words), number: Number(a.portalNumber), lat: Number(a.lat), lon: Number(a.lng) };
+  });
+  const there = (a) => (want.town ? norm(a.detail).includes(norm(want.town)) : norm(a.detail) === 'valencia');
+  const doors = list.filter((a) => a.type === 'portal' && a.number === want.number && a.way === want.way && a.streets.includes(words(want.street)) && there(a) && inside(a));
+  // Si solo existe con letra (24 A), es esa puerta.
+  const exact = doors.some((a) => !a.letter) ? doors.filter((a) => !a.letter) : doors;
+  // Dos portales distintos con la misma dirección: no se elige a ciegas.
+  if (exact.length && exact.every((a) => metres(a, exact[0]) < 100)) {
+    const { name, detail, lat, lon } = exact[0];
+    return { want, place: { kind: 'place', id: `${lat.toFixed(6)},${lon.toFixed(6)}`, name, detail, lat, lon } };
+  }
+  return { want, near: [...new Set(list.map((a) => `${a.name}, ${a.detail}`))].slice(0, 5) };
+}
+
+/** Dirección que hay en unas coordenadas, o null. */
+export async function addressAt({ lat, lon }) {
+  const a = await get(`${CARTO}/reverseGeocode`, { lat, lon });
+  if (!a?.address) return null;
+  return `${pretty([a.tip_via, a.address, a.portalNumber || ''].filter(Boolean).join(' '))}, ${a.muni}`;
+}
 
 async function get(url, params) {
   const r = await fetch(`${url}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(8000) });
@@ -30,7 +101,7 @@ async function carto(q) {
   const rank = (a) => (a.muni && a.muniCode !== '46250' && text.includes(norm(a.muni)) ? 0 : a.muniCode === '46250' ? 1 : 2);
   const kind = { portal: 0, callejero: 1, toponimo: 2, poblacion: 3 };
   // Los negocios vienen con su dirección entre corchetes; aquí estorban.
-  return found.filter((a) => a.provinceCode === '46' && a.type in kind && !a.address.includes('['))
+  return trusted(found).filter((a) => a.provinceCode === '46' && a.type in kind && !a.address.includes('['))
     .map((a) => ({ a, r: rank(a) })).sort((x, y) => x.r - y.r || (/\d/.test(q) ? kind[x.a.type] - kind[y.a.type] : 0)).map(({ a }) => {
       const at = Number(a.lat) ? { lat: Number(a.lat), lon: Number(a.lng) } : null;
       const [name, ...rest] = pretty(a.address).split(/, | (?=\()/);
@@ -57,17 +128,21 @@ async function photon(q) {
 
 /** Hasta seis sitios: { name, detail, locate() }. Falla solo si no responde ninguno de los dos buscadores. */
 export async function searchPlaces(q) {
-  const [streets, sites] = await Promise.allSettled([carto(q), photon(q)]);
+  // «Museo C/ Colón 5»: para el buscador de portales sobra lo de delante.
+  const address = parseAddress(q);
+  const [streets, sites, exact] = await Promise.allSettled([carto(address?.text ?? q), photon(q), findAddress(q)]);
   if (streets.status === 'rejected' && sites.status === 'rejected') throw streets.reason;
   const [a, b] = [streets.value ?? [], sites.value ?? []];
-  const street = STREET.test(norm(q));
+  const street = STREET.test(norm(address?.text ?? q));
   const order = street || /\d/.test(q) ? [...a.slice(0, 4), ...b, ...a.slice(4)] : [...b.slice(0, 4), ...a, ...b.slice(4)];
   // Una calle o plaza sin municipio es la de València; muchos pueblos tienen otra con el mismo nombre.
   const ours = (p) => /^val[eè]ncia$/i.test(p.town ?? '');
   // «Calle Sueca» está en València; «Calle Mayor, Sueca», en Sueca.
-  const words = norm(q).replace(STREET, ' ').replace(/^(\s|de |del |la |el |els |les |los |las |l'|d')+/, '').trim();
-  const rank = (p) => (ours(p) ? 1 : p.town && words !== norm(p.town) && words.includes(norm(p.town)) ? 2 : 0);
+  const wanted = norm(address?.text ?? q).replace(STREET, ' ').replace(/^(\s|de |del |la |el |els |les |los |las |l'|d')+/, '').replace(/[\d,\s]+/g, ' ').trim();
+  const rank = (p) => (ours(p) ? 1 : p.town && wanted !== norm(p.town) && wanted.includes(norm(p.town)) ? 2 : 0);
   if (street) order.sort((x, y) => rank(y) - rank(x));
+  const door = exact.value?.place; // el portal pedido, si existe, siempre el primero
+  if (door) order.unshift({ name: door.name, detail: door.detail, at: door, locate: async () => door });
   const kept = [];
   for (const p of order) {
     const same = (k) => (norm(k.name) === norm(p.name) && norm(k.detail) === norm(p.detail)) || (k.at && p.at && metres(k.at, p.at) < 15);

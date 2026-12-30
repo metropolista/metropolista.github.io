@@ -35,6 +35,9 @@ jobs:
       - name: Avisar si falló alguna fuente
         if: steps.fuentes.outcome == 'failure' || steps.accesos.outcome == 'failure'
         run: exit 1
+      - name: Comprobar que las direcciones llevan a su sitio
+        if: always()
+        run: node scripts/direcciones.mjs
       - name: Avisar si cambian las reglas de zonas o las tarifas
         if: always()
         run: python3 scripts/tarifas.py

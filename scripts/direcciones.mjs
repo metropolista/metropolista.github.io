@@ -1,0 +1,51 @@
+// Comprueba que cada dirección lleva a su portal, en el buscador de la app y en el conector. Se ejecuta a diario: `node scripts/direcciones.mjs`.
+// Los puntos son de portales de sitios públicos. Los marcados con * se han contrastado con otro mapa (OpenStreetMap o Google).
+import { findAddress, searchPlaces } from '../places.js';
+import { metres } from '../planner.js';
+import { answer } from '../api/mcp.mjs';
+
+const KNOWN = [
+  ['Calle Hospital 32', 39.4708, -0.3833], // * el 30-12-2026 un punto puesto a ojo llevó a la calle Quevedo
+  ["Carrer de l'Hospital, 32, 46001 València", 39.4708, -0.3833],
+  ['Comisaría C/ Hospital 32', 39.4708, -0.3833],
+  ['Plaza del Ayuntamiento 1', 39.4698, -0.3770], // *
+  ["Plaça de l'Ajuntament 1", 39.4698, -0.3770],
+  ['Calle Guillem de Castro 118', 39.4796, -0.3829], // * IVAM: el Catastro lo repite a 110 m
+  ['Calle Xàtiva 24', 39.4669, -0.3775], // * Estació del Nord: el Catastro lo sitúa a 900 m
+  ['Calle Colón 27', 39.4694, -0.3719],
+  ['Av. Blasco Ibáñez 13', 39.4793, -0.3641],
+  ['Calle de la Paz 5', 39.4736, -0.3744],
+];
+const NONE = ['Calle Hospital 999', 'Calle Inventada 7']; // no existen: mejor decirlo que dar otro sitio
+const NEAR = 80;
+
+const fails = [];
+const test = (name, at, lat, lon) => {
+  const off = at ? Math.round(metres(at, { lat, lon })) : null;
+  if (off == null || off > NEAR) fails.push(`${name}: ${off == null ? 'no se encuentra' : `a ${off} m de su sitio`}`);
+  return off;
+};
+const again = async (fn) => { try { return await fn(); } catch { await new Promise((ok) => { setTimeout(ok, 3000); }); return fn(); } };
+const ask = async (destino) => {
+  const [, body] = await answer({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'planificar_trayecto', arguments: { origen: 'metro:71', destino, medio: 'metro', salir_a: '23:00' } } });
+  const text = body.result?.content[0].text ?? '';
+  const [, lat, lon] = decodeURIComponent(text.match(/#\/ir\/[^/]+\/([^/]+)/)?.[1] ?? '').match(/^p:([\d.-]+):([\d.-]+):/) ?? [];
+  return { text, at: lat ? { lat: Number(lat), lon: Number(lon) } : null };
+};
+
+await Promise.all(KNOWN.map(async ([text, lat, lon]) => {
+  const [first] = await again(() => searchPlaces(text));
+  const a = test(`Buscador, ${text}`, first && await first.locate(), lat, lon);
+  const b = test(`Portal, ${text}`, (await again(() => findAddress(text)))?.place, lat, lon);
+  console.log(`${text}: ${a} m y ${b} m`);
+}));
+for (const text of NONE) if ((await again(() => findAddress(text)))?.place) fails.push(`${text}: no existe y se ha dado un punto`);
+// Conector: la dirección escrita, y unas coordenadas equivocadas que llevan su nombre.
+for (const destino of ['Calle Hospital 32', '39.4699,-0.3815,Calle Hospital 32']) {
+  const { text, at } = await ask(destino);
+  test(`Conector, ${destino}`, at, 39.4708, -0.3833);
+  if (!text.includes('Calle Hospital 32')) fails.push(`Conector, ${destino}: no dice la dirección`);
+}
+if ((await ask('39.4699,-0.3815,Calle Hospital 999')).at) fails.push('Conector: acepta coordenadas con una dirección que no existe');
+console.log(fails.length ? `\nFallos:\n${fails.join('\n')}` : '\nTodas las direcciones llevan a su sitio.');
+process.exit(fails.length ? 1 : 0);

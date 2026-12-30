@@ -3,7 +3,7 @@ import { createPlan } from './plano.js';
 import { createCards } from './tarjetas.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, loadStops, valenciaSeconds } from './sources.js';
 import { openSetup } from './setup.js';
-import { placeSearch, toPlace, whereAmI } from './places.js';
+import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './places.js';
 import { createNear } from './near.js';
 import { buildNodes, createFollow } from './follow.js';
 import { alertsFor, when as alertWhen } from './alerts.js';
@@ -778,7 +778,7 @@ async function calculate() {
 const near = createNear({ $, el, btn, finder, describe, planCard, walkMark: onFootMark, clock, inMinutes, getStops: () => stops });
 
 /* Un lugar guardado que cambia de nombre o de dirección cambia también en los trayectos que lo usan */
-onPlaceChange((old, now) => {
+const replace = (old, now) => {
   const swap = (s) => (s && !s.here && key(s) === key(old) ? now : s);
   usuals = usuals.map((u) => ({ ...u, from: swap(u.from), to: swap(u.to) }));
   ranked = null;
@@ -787,7 +787,19 @@ onPlaceChange((old, now) => {
   saveTrip();
   near.moved(old, now);
   if (view === 'trip') { renderUsual(); renderTrip(); }
-});
+};
+onPlaceChange(replace);
+
+/* Un enlace puede traer un punto que no es el de la dirección que dice su nombre: manda la dirección. Lo elegido en el buscador lleva `detail` y ya es bueno. */
+const checked = new Set();
+async function verify(...ends) {
+  for (const p of ends) {
+    if (p?.kind !== 'place' || p.here || p.detail || checked.has(p.id + p.name) || !parseAddress(p.name)) continue;
+    checked.add(p.id + p.name);
+    const right = (await findAddress(p.name).catch(() => null))?.place;
+    if (right) replace(p, { ...right, name: p.name }); else checked.delete(p.id + p.name); // sin red se intenta otra vez
+  }
+}
 
 /* Trayecto en marcha */
 const follow = createFollow({ $, el, btn, badge, onChange: () => ongoing() });
@@ -831,8 +843,9 @@ function route() {
     const place = kind && readEnd(kind);
     if (place) history.replaceState(null, '', '#/cerca');
     near.show(place);
+    verify(place);
   }
-  if (view === 'trip') { renderUsual(); renderTrip(); } else { planRun++; usualRun++; }
+  if (view === 'trip') { renderUsual(); renderTrip(); verify(trip.from, trip.to, ...usuals.flatMap((u) => [u.from, u.to])); } else { planRun++; usualRun++; }
   if (sections[view]) store(LAST_KEY, sections[view]);
   refreshBoards();
 }

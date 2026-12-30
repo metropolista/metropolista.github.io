@@ -24,7 +24,7 @@
 
   <h2>Lo que se consulta fuera</h2>
   <ul>
-    <li><strong>Calles y lugares:</strong> lo que escribes en el buscador de paradas, el origen, el destino o la dirección de un lugar que guardas se envía, a partir de cuatro letras, a CartoCiudad (Instituto Geográfico Nacional) y a Photon (komoot, con datos de OpenStreetMap).</li>
+    <li><strong>Calles y lugares:</strong> lo que escribes en el buscador de paradas, el origen, el destino, la dirección de un lugar que guardas o la que trae un enlace se envía, a partir de cuatro letras, a CartoCiudad (Instituto Geográfico Nacional) y a Photon (komoot, con datos de OpenStreetMap).</li>
     <li><strong>Mapas de «Cerca de mí» y de los accesos:</strong> los trozos de mapa se piden a OpenFreeMap, que así puede saber qué zona estás viendo. No recibe tu posición exacta.</li>
     <li><strong>Avisos:</strong> la lista completa se pide a la EMT y, a través del servidor de Metropolista, a Metrovalencia. Qué paradas te interesan no sale del móvil.</li>
     <li><strong>Viajes en bus:</strong> las coordenadas del origen y el destino van a la EMT de València.</li>
@@ -36,7 +36,7 @@
   <h2>El conector para apps de IA</h2>
   <ul>
     <li>Solo consulta horarios y trayectos. No puede leer tus conversaciones ni tus archivos, ni cambiar nada en tu cuenta.</li>
-    <li>Recibe lo que la IA le pasa en cada pregunta, como el origen y el destino. Metropolista no guarda esas consultas.</li>
+    <li>Recibe lo que la IA le pasa en cada pregunta, como el origen y el destino. Para situar una dirección, un lugar o unas coordenadas pregunta a CartoCiudad y, si es un lugar, también a Photon. Metropolista no guarda esas consultas.</li>
     <li>Para evitar abusos hay un límite de consultas por minuto. Para contarlas se recuerda la dirección IP que llama durante un minuto, solo en memoria.</li>
   </ul>
   <p>El código es público: <a href="https://github.com/metropolista/metropolista.github.io">github.com/metropolista/metropolista.github.io</a>. Si tienes dudas, puedes <a href="https://github.com/metropolista/metropolista.github.io/issues">escribir ahí</a>.</p>
