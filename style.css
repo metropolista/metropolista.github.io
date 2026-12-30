@@ -164,7 +164,7 @@ nav{z-index:3}
 .nearby{display:block;margin-top:2px;font-size:.875rem;font-weight:600;color:var(--more)}
 #usualSet{display:flex;align-items:center;gap:8px;border:0;padding:6px 2px;font-size:.9375rem}
 #usual{display:flex;gap:8px;align-items:flex-start;margin-top:14px;border-color:var(--more)}
-.usualOpen{flex:1;min-width:0;border:0;padding:0;text-align:left}.flip{flex:none;width:44px;padding:0;font-size:1.1rem}
+.usualOpen{flex:1;min-width:0;overflow-wrap:anywhere;border:0;padding:0;text-align:left}.flip{flex:none;width:44px;padding:0;font-size:1.1rem}
 .usualLine{display:flex;gap:4px 8px;align-items:center;min-height:36px;margin-top:6px}.usualLine strong{font-size:1.1rem}
 .notice{display:flex;gap:8px;align-items:flex-start;width:100%;margin-top:8px;padding:8px 10px;border:0;border-radius:8px;text-align:left;font-size:.875rem;line-height:1.35;background:color-mix(in srgb,#f0a020 20%,transparent)}
 .notice svg{flex:none;width:18px;height:18px;margin-top:1px;fill:none;stroke:#f0a020;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}[data-theme=light] .notice svg{stroke:#9a5b00}
@@ -240,14 +240,14 @@ nav{z-index:3}
 .placeEdit{margin:calc(10px + env(safe-area-inset-top)) auto auto;border-radius:16px;max-height:92dvh}.placeEdit p{margin:0}.placeEdit .placeChips{margin-top:8px}.placeEdit .results{margin-top:6px}.placeEdit .actions .main{flex:1}.placeEdit p:empty{display:none}
 .placeEdit .results strong,.placeEdit .results .muted{display:block}
 button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;border-color:var(--more);color:var(--more)}button.here svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.myPlaces{display:grid;gap:8px;flex:none}.myPlaces p{margin:0}.myPlaces ul{overflow:visible}.myPlaces li+li{border-top:1px solid var(--line)}.myPlaces .actions button{flex:1}
-.myPlaces li button{justify-content:flex-start;gap:12px;padding:8px 2px}.placeText{min-width:0}.placeText>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.myPlaces{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;flex:none}.myPlaces p{margin:0}.myPlaces ul{overflow:visible}.myPlaces li+li{border-top:1px solid var(--line)}.myPlaces .actions button{flex:1}
+.myPlaces li button{justify-content:flex-start;gap:12px;padding:8px 2px}.placeText{min-width:0}.placeText>*{display:block;overflow-wrap:anywhere}
 .prefs .choice{flex:none}
 .maps{display:inline-block;padding:8px 0;margin:-8px 0;color:var(--more);font-weight:600;white-space:nowrap}.now .maps{padding:10px 0;margin:-4px 0 4px}.path .maps{position:relative;z-index:1;padding:4px 4px 12px;margin:-6px 0 0;font-size:.875rem}
 .tripAccess{margin:8px 0}.tripAccess .muted{margin-top:6px}
 .mapsBox small{display:block;margin-top:2px;color:var(--muted);font-size:.8125rem}.path .mapsBox small{padding:0 4px 12px;margin-top:-8px}
 .import li.have label{cursor:default}.import li.have strong{font-weight:400}.import .note{color:var(--more);font-size:.875rem}
-.import .clash{display:grid;gap:4px;padding:10px 2px;border-top:1px solid var(--line)}.import li.clash:first-child{border:0}.import .clash select{margin:4px 0 0;width:100%;min-height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+.import .clash{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 2px;border-top:1px solid var(--line)}.import li.clash:first-child{border:0}.import .clash select{margin:4px 0 0;width:100%;min-height:44px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0 10px}
 .import .room{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0}
 #savedNote{margin-bottom:12px}
 .speakable{position:relative}.speakable input{padding-right:52px}.speakable input::-webkit-search-cancel-button{display:none}
@@ -282,3 +282,6 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .days li .off{opacity:.5}.days .why{margin:0;padding:0 12px;font-size:.875rem}.days .why:not(:empty){padding-bottom:8px}
 
 :root:not([data-theme=light]) input::placeholder{color:#a89fc0}
+/* Nombres y direcciones largos: pasan a otra línea en vez de ensanchar la página. */
+.order li>div,.undo>span,.results li>button,.setup li label>span,.import .clash,.setup h2,.steps li,.path li,#follow h1,#follow h2,.nowText,#ongoing,#tripStatus,#nearStatus{overflow-wrap:anywhere}
+.undo>span{min-width:0}.undo>button,.path time{flex:none}
