@@ -1,11 +1,10 @@
 // Hacia dónde va cada tren: de los viajes del horario saca qué letreros sirven para ir de una estación a otra y cuáles no.
 // Sin nada de la página, para poder comprobarlo aparte. Lo dibuja chuleta.js.
 import { addDays, tripsOf, json, valenciaNow } from './timetable.js';
-import { WALKS, gate, changeCost } from './cambios.js';
+import { WALKS, gate, changeMinutes, changeCost } from './cambios.js';
 
 const OFTEN = 10; // salidas al día para que un letrero cuente como habitual
 const NIGHT = 20.5 * 60;
-const CHANGE = 3; // minutos para cambiar de andén
 const NAME_COST = 1.5; // minutos que se aceptan de más por cada letrero menos que recordar
 const SIMILAR = 12; // minutos de más con los que otro camino sigue valiendo
 
@@ -77,14 +76,19 @@ function typical(runs, legs) {
     const rides = legs.map(([a, b]) => day.flatMap((r) => {
       const i = r.stops.indexOf(a);
       const j = i < 0 ? -1 : r.stops.indexOf(b, i + 1);
-      return j < 0 ? [] : r.trips.map((t) => [t.at + t.times[i], t.at + t.times[j]]);
+      return j < 0 ? [] : r.trips.map((t) => [t.at + t.times[i], t.at + t.times[j], r.line]);
     }).sort((x, y) => x[0] - y[0]));
     if (rides.some((l) => !l.length)) continue;
     for (let m = 420; m < 1320; m += 15) {
       let t = m;
+      let last;
       for (const [x, list] of rides.entries()) {
-        if (x) t += CHANGE + (legs[x][2] ? onFoot(legs, x) : 0);
-        t = Math.min(...list.filter(([dep]) => dep >= t).map(([, arr]) => arr), Infinity);
+        const [id, , walk] = legs[x];
+        const wait = (line) => (!x ? 0 : walk ? 3 + onFoot(legs, x) : changeMinutes(id, last, line));
+        let best = null;
+        for (const r of list) if (r[0] >= t + wait(r[2]) && (!best || r[1] < best[1])) best = r;
+        t = best?.[1] ?? Infinity;
+        last = best?.[2];
       }
       if (t - m > 180) continue; // demasiado tarde o sin tren
       sum += t - m;

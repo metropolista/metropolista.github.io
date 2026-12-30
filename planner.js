@@ -1,11 +1,10 @@
 import { PATTERNS, HOPS } from './network.js';
 import { upcoming } from './timetable.js';
-import { WALKS, gate, effort } from './cambios.js';
+import { WALKS, gate, changeMinutes, effort } from './cambios.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, fetchBusPlans } from './sources.js';
 
 const routes = PATTERNS.map(([line, s]) => ({ line, stops: s.split(' ') }));
 const MAX_WALK = 1500; // metros hasta una estación
-const CHANGE = 3; // minutos para cambiar de andén
 
 export function metres(a, b) {
   const y = (a.lat - b.lat) * 111200;
@@ -96,11 +95,12 @@ async function schedule(skeleton, ready, getDeps, idOf) {
   for (const [i, l] of skeleton.legs.entries()) {
     const { from, to } = l.rides[0];
     if (l.walk) legs.push({ mode: 'walk', min: l.walk, from: skeleton.legs[i - 1].rides[0].to, to: from });
-    const earliest = t + (i ? CHANGE : 0) + (l.walk || 0);
+    const last = legs.at(-1)?.line?.split('/')[0];
+    const wait = (line) => (i ? l.walk ? 3 : changeMinutes(from, last, line) : 0) + (l.walk || 0);
     const { deps, full } = confirmed ? await getDeps(from).catch(() => ({ deps: [] })) : { deps: [] };
     let pick;
     for (const d of deps) {
-      if (d.minutes < earliest) continue;
+      if (d.minutes < t + wait(d.line)) continue;
       const r = l.rides.find((x) => x.line === d.line && serves(d.line, idOf(d.dest), from, to));
       if (r && (!pick || d.minutes + r.min < pick.dep + pick.ride.min)) pick = { dep: d.minutes, ride: r, dest: d.dest, time: d.time, live: d.live, late: d.late };
     }
@@ -112,7 +112,7 @@ async function schedule(skeleton, ready, getDeps, idOf) {
       confirmed = false;
       const r = [...l.rides].sort((a, b) => a.min - b.min)[0];
       legs.push({ mode: 'metro', line: l.rides.map((x) => x.line).join('/'), from, to, min: r.min, stops: r.stops });
-      t = earliest + r.min;
+      t += wait(r.line) + r.min;
     }
   }
   return { legs, arrive: t, confirmed };

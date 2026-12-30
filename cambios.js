@@ -9,10 +9,18 @@ export const WALKS = [['190', '71', 4], ['190', '108', 4], ['108', '71', 7], ['2
 
 // Estaciones bajo tierra, según los túneles de OpenStreetMap (30-12-2026). Una nueva se añade a mano.
 const UNDERGROUND = new Set('108 120 121 122 123 177 178 179 180 181 182 190 191 192 107 21 22 23 24 25 26 27 28 41 42 56 66 67 68 69 70 71 73 74 75 76 79'.split(' '));
-const STREET = new Set(['4', '6', '8']); // tranvías: en Benimaclet y Marítim paran en la calle
+const STREET = { 67: ['4', '6'] }; // líneas que paran en la calle aunque la estación sea subterránea: los tranvías en Benimaclet
 const GATE = 3; // minutos entre la calle y el andén. Es una estimación: Metrovalencia no publica este dato
 /** Minutos para entrar o salir de una estación. */
-export const gate = (net, id, line) => (net === 'metro' && UNDERGROUND.has(id) && !STREET.has(line) ? GATE : 0);
+export const gate = (net, id, line) => (net === 'metro' && UNDERGROUND.has(id) && !STREET[id]?.includes(line) ? GATE : 0);
+
+/**
+ * Estaciones con andenes en dos pisos: las líneas de uno de ellos; las demás paran en el otro. Según OpenStreetMap (30-12-2026).
+ * En las otras subterráneas consta un solo piso. Xàtiva tiene dos, pero uno por sentido: seguir en el mismo sentido no cambia de piso.
+ */
+const FLOOR = { 25: ['1', '2'], 67: ['4', '6'] };
+/** Minutos entre bajar de un tren y subir a otro en la misma estación: 3 en el mismo piso y 4 en otro. Es una estimación. */
+export const changeMinutes = (id, a, b) => (FLOOR[id] && FLOOR[id].includes(a) !== FLOOR[id].includes(b) ? 4 : 3);
 
 /** Minutos de viaje más que se aceptan por ahorrarse un cambio: menos si el otro tren para en la misma vía. */
 const CHANGE = 4;

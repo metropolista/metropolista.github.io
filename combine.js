@@ -3,7 +3,7 @@
 import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkMinutes } from './planner.js';
-import { WALKS, gate, changeCost, burden, effort } from './cambios.js';
+import { WALKS, gate, changeMinutes, changeCost, burden, effort } from './cambios.js';
 import { tr } from './i18n.js';
 
 const MAX_RIDES = 3;
@@ -59,7 +59,11 @@ function network(routes, stops) {
 }
 
 const tripsAt = (net, r) => net.late?.get(r) ?? r.trips; // con los retrasos en directo, si los hay
-const margin = (r, k, walked) => (walked && inOut(r, k) ? 1 : slack[r.net]); // al entrar de la calle, llegar al andén ya va contado aparte
+/** Minutos para subir a `r` en la parada `k` al bajar de `prev`. Al entrar de la calle, llegar al andén ya va contado aparte. */
+const margin = (r, k, walked, prev) => {
+  if (walked && inOut(r, k)) return 1;
+  return !walked && r.net === 'metro' && prev.net === 'metro' ? changeMinutes(k.slice(6), prev.line, r.line) : slack[r.net];
+};
 const inOut = (r, k) => gate(r.net, k.slice(k.indexOf(':') + 1), r.line);
 
 /**
@@ -92,7 +96,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
         const label = marked.get(k);
         if (!label) continue;
         if (ban && label.leg && ban.has(k)) continue;
-        const ready = label.t + (label.leg ? margin(r, k, label.walk) : 0) + (label.walk ? inOut(r, k) : 0);
+        const ready = label.t + (label.leg ? margin(r, k, label.walk, label.leg.r) : 0) + (label.walk ? inOut(r, k) : 0);
         let next = null;
         for (const x of tripsAt(net, r)) if (x.at + x.times[i] >= ready && (!next || x.at + x.times[i] < next.at + next.times[i])) next = x;
         if (next && (!trip || next.at + next.times[i] < trip.at + trip.times[i])) { trip = next; from = { i, label }; }
@@ -127,7 +131,7 @@ function unwind(net, label) {
   for (let i = rides.length - 2; i >= 0; i--) {
     const { r, from, to, walkAfter } = rides[i];
     const n = rides[i + 1];
-    const limit = n.trip.at + n.trip.times[n.from] - margin(n.r, n.r.stops[n.from], walkAfter) - walkAfter;
+    const limit = n.trip.at + n.trip.times[n.from] - margin(n.r, n.r.stops[n.from], walkAfter, r) - walkAfter;
     for (const x of tripsAt(net, r)) if (x.at + x.times[to] <= limit && x.at + x.times[from] > rides[i].trip.at + rides[i].trip.times[from]) rides[i].trip = x;
   }
   for (let i = 0; i < rides.length - 1; i++) settle(rides[i], rides[i + 1]);
@@ -147,7 +151,7 @@ function settle(a, b) {
   let best = a.r.stops[a.to] === b.r.stops[b.from] ? price(a.to, b.from) : Infinity;
   const [from, to] = [a.from, b.to];
   for (let i = from + 1; i < a.r.stops.length; i++) for (let j = 0; j < to; j++) {
-    if (a.r.stops[i] !== b.r.stops[j] || a.trip.at + a.trip.times[i] + slack.metro > b.trip.at + b.trip.times[j] || price(i, j) >= best) continue;
+    if (a.r.stops[i] !== b.r.stops[j] || a.trip.at + a.trip.times[i] + margin(b.r, b.r.stops[j], 0, a.r) > b.trip.at + b.trip.times[j] || price(i, j) >= best) continue;
     best = price(i, j);
     Object.assign(a, { to: i, walkAfter: 0 });
     b.from = j;
@@ -298,7 +302,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       if (boards(head) + late < minute + p.access) return null; // ya no se llega a cogerlo
       const next = rides[1];
       if (!next) arrive += late;
-      else if (leaves(head) + late + head.walkAfter + margin(next.r, next.r.stops[next.from], head.walkAfter) > boards(next)) {
+      else if (leaves(head) + late + head.walkAfter + margin(next.r, next.r.stops[next.from], head.walkAfter, head.r) > boards(next)) {
         // Con el retraso se pierde el enlace: se recalcula desde ahí.
         const at = head.r.stops[head.to];
         const other = search(net, [[at, slack.metro], ...net.changes(at).map(([k, w]) => [k, w + slack.bus])], egress, leaves(head) + late)[0];

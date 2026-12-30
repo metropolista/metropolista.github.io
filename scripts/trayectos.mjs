@@ -1,7 +1,7 @@
 // Comprueba los cambios de los trayectos con el horario publicado: node scripts/trayectos.mjs
 import fs from 'node:fs';
 import { planCombined } from '../combine.js';
-import { effort } from '../cambios.js';
+import { effort, changeMinutes } from '../cambios.js';
 import { valenciaNow } from '../timetable.js';
 
 const root = new URL('../', import.meta.url);
@@ -13,6 +13,11 @@ const INSIDE = [['Machado', 'Patraix'], ['Patraix', 'Machado'], ['Facultats - Ma
 // Aquí no hay más remedio que ir andando de una estación a otra.
 const OUTSIDE = [['Campanar', 'Oceanogràfic'], ['Mislata', 'Moreres']];
 const outside = (p) => p.legs.slice(1, -1).some((l) => l.mode === 'walk');
+// Cambios de piso y en el mismo piso: siempre con el tiempo que pide la estación.
+const tight = (p) => p.legs.some((l, i) => {
+  const a = p.legs[i - 1];
+  return a && a.mode === 'metro' && l.mode === 'metro' && l.dep - a.dep - a.min < changeMinutes(l.fromId, a.line, l.line);
+});
 const { date } = valenciaNow();
 let bad = 0;
 const fail = (...x) => { bad++; console.error('Mal:', ...x); };
@@ -21,6 +26,7 @@ for (const [pairs, street] of [[INSIDE, false], [OUTSIDE, true]]) for (const [a,
   const where = `${a} a ${b}, minuto ${minute}`;
   if (!plans.length) fail(where, 'sin viajes');
   else if (street ? !plans.some(outside) : plans.some(outside)) fail(where, street ? 'falta el cambio andando' : 'propone salir a la calle');
+  if (plans.some(tight)) fail(where, 'cambio sin tiempo');
   if (plans.some((p, i) => i && effort(p) < effort(plans[i - 1]))) fail(where, 'desordenados');
 }
 console.log(bad ? `${bad} fallos` : 'Trayectos correctos');
