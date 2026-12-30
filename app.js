@@ -91,8 +91,15 @@ let favs = listOf(load(FAV_KEY, null), isStop);
 const lines = [load(LINES_KEY, {})].find(isObject) ?? {}; // líneas y destinos elegidos en cada parada
 for (const k of Object.keys(lines)) if (!Array.isArray(lines[k]) || !lines[k].every((x) => typeof x === 'string')) delete lines[k];
 const trip = Object.fromEntries(Object.entries(load(TRIP_KEY, {})).filter(([k, v]) => (k === 'mode' ? MODES.includes(v) : ['from', 'to'].includes(k) && isEnd(v))));
+// El medio elegido vale para todo: lo que se busca y los favoritos. El de un enlace solo dura hasta salir de Trayectos.
+let chosenMode = trip.mode ??= 'both';
+function setMode(mode, keep) {
+  if (keep) chosenMode = mode;
+  trip.mode = mode;
+  $('#mode').value = mode;
+}
 // «Mi ubicación» no se guarda: al volver a abrir la app ya no sería la misma.
-const saveTrip = () => store(TRIP_KEY, { ...trip, from: trip.from?.here ? undefined : trip.from, to: trip.to?.here ? undefined : trip.to });
+const saveTrip = () => store(TRIP_KEY, { ...trip, mode: chosenMode, from: trip.from?.here ? undefined : trip.from, to: trip.to?.here ? undefined : trip.to });
 let boards = []; // paradas visibles, con su hueco en pantalla
 let planRun = 0;
 
@@ -176,7 +183,7 @@ function openNotice(a, s) {
 
 /* Trayectos favoritos: arriba, en tarjeta, el que más encaja ahora; los demás, en una línea cada uno */
 let usuals = listOf(load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)], (u) => isObject(u) && isEnd(u.from) && isEnd(u.to))
-  .map((u) => ({ ...u, mode: MODES.includes(u.mode) ? u.mode : 'both', opens: listOf(u.opens, Number.isFinite) })); // [{ from, to, mode, opens }]
+  .map(({ from, to, opens }) => ({ from, to, opens: listOf(opens, Number.isFinite) }));
 let ranked = null; // { at, me, list: [{ u, back, flipped }] }: orden y sentido, hasta que pasa media hora o se cambia de sitio
 let usualRun = 0;
 if (usuals.length) { delete trip.from; delete trip.to; } // con favoritos, al abrir la app se ven ellos y no el último viaje
@@ -200,9 +207,9 @@ function openUsual(r) {
   const [from, to] = endsOf(r);
   r.u.opens = [...(r.u.opens ?? []), valenciaNow().minute].slice(-20);
   store(USUALS_KEY, usuals);
-  Object.assign(trip, { from, to, mode: r.u.mode });
+  Object.assign(trip, { from, to });
   saveTrip();
-  $('#mode').value = trip.mode ?? 'both'; $('#when').value = 'now'; $('#whenAt').hidden = true;
+  $('#when').value = 'now'; $('#whenAt').hidden = true;
   renderTrip();
   scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
@@ -244,15 +251,16 @@ async function usualRow(r, run) {
   names.append(el('strong', '', tr`A ${to.name}`), el('span', 'muted', tr`Desde ${from.name}`));
   row.append(names, lines, time);
   const fill = async () => {
-    const plans = await soonPlans(from, to, r.u.mode ?? 'both').catch(() => []);
+    const plans = await soonPlans(from, to, trip.mode).catch(() => []);
     if (run !== usualRun) return;
     const p = plans.find((x) => x.confirmed);
-    if (!p) { time.textContent = tr`Sin viajes`; return; }
+    if (!p) { lines.replaceChildren(); time.className = 'usualTime muted'; time.textContent = tr`Sin viajes`; return; }
     const rides = p.legs.filter((l) => l.mode !== 'walk');
     lines.replaceChildren(...rides.map((l) => badge(l.mode, l.line)));
     time.className = 'usualTime';
-    const [main, under] = lead(rides[0].dep, rides[0].time);
-    time.replaceChildren(el('strong', '', main), el('span', 'muted', under));
+    const { walk, m, time: at } = exit(p);
+    const [main, under] = lead(m, at);
+    time.replaceChildren(el('strong', '', main), el('span', 'muted', walk ? tr`Sal ${under}` : tr`Sale ${under}`));
   };
   const item = el('div', 'usualItem');
   item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${to.name} a ${from.name}`), usualStar(r));
@@ -262,24 +270,30 @@ async function renderMore(rest, run) {
   const box = $('#usualMore');
   box.hidden = !rest.length;
   const rows = await Promise.all(rest.map((r) => usualRow(r, run)));
-  const way = rest.map((r) => endsOf(r).map(key).join()).join(' ');
+  const way = [trip.mode, ...rest.map((r) => endsOf(r).map(key).join())].join(' ');
   // Al refrescar se dejan las horas anteriores a la vista hasta tener las nuevas.
   if (box.dataset.way !== way) { box.replaceChildren(...rows.map((x) => x.row)); box.dataset.way = way; }
   await Promise.all(rows.map((x) => x.fill()));
   if (run === usualRun) box.replaceChildren(...rows.map((x) => x.row));
 }
+/** Cuando no hay viajes: si es por el medio elegido, lo dice. */
+const noTrips = (mode) => (mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode === 'access' ? 'metro' : mode} ahora mismo. Prueba con Metro y bus.`);
 const leaveAt = (walk, time) => (walk ? tr`Sal a las ${time}` : tr`Sale a las ${time}`);
-/** Cuándo se sale: lo que destaca y, en pequeño, lo demás. Andando hay que salir antes que el metro o el bus. */
-function leaving(p) {
+/** Hora a la que sale la persona: { walk: min andando hasta la primera parada, m: minutos que faltan, time }. Sin andar es la del metro o el bus. */
+function exit(p) {
   const first = p.legs.find((l) => l.mode !== 'walk');
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
-  if (p.base != null) return [leaveAt(walk, hhmm(p.base + first.dep - walk))]; // para otra hora no se cuenta lo que falta
-  if (first.dep == null) return [tr`Sin hora confirmada`];
   const m = first.dep - walk;
+  return { walk, m, time: p.base != null ? hhmm(p.base + m) : walk || !first.time ? clock(m) : first.time };
+}
+/** Cuándo se sale: lo que destaca y, en pequeño, lo demás. Andando hay que salir antes que el metro o el bus. */
+function leaving(p) {
+  const { walk, m, time } = exit(p);
+  if (p.base != null) return [leaveAt(walk, time)]; // para otra hora no se cuenta lo que falta
+  if (p.legs.find((l) => l.mode !== 'walk').dep == null) return [tr`Sin hora confirmada`];
   if (walk && m <= 0) return [tr`Sal ya`];
-  const time = walk || !first.time ? clock(m) : first.time;
   const [main, under] = lead(m, time);
-  return [m <= 0 ? tr`Sale ahora` : main === time ? leaveAt(walk, time) : walk ? tr`Sal en ${main}` : tr`Sale en ${main}`, el('small', '', main === time ? under : tr`a las ${time}`)];
+  return [m <= 0 ? tr`Sale ahora` : main === time ? leaveAt(walk, time) : walk ? tr`Sal en ${main}` : tr`Sale en ${main}`, el('small', '', main === time ? under : leaveAt(walk, time))];
 }
 async function renderUsual() {
   const box = $('#usual');
@@ -296,7 +310,6 @@ async function renderUsual() {
     ranked = { at: Date.now(), me, list: rankUsuals(me, flips) };
   }
   const [first, ...rest] = ranked.list;
-  const usual = first.u;
   renderMore(rest, run);
   const [from, to] = endsOf(first);
   const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
@@ -305,22 +318,25 @@ async function renderUsual() {
   open.append(el('h2', '', tr`A ${to.name}`), el('div', 'muted', tr`Desde ${from.name}`), line, then);
   const flip = btn('⇅', () => flipUsual(first), 'flip', tr`Cambiar el sentido`);
   const star = usualStar(first);
-  if (box.dataset.way !== `${key(from)}${key(to)}` || !box.children.length) box.replaceChildren(open, flip, star);
-  box.dataset.way = `${key(from)}${key(to)}`;
-  const plans = await soonPlans(from, to, usual.mode ?? 'both').catch(() => []);
+  const way = [trip.mode, key(from), key(to)].join(' ');
+  if (box.dataset.way !== way || !box.children.length) box.replaceChildren(open, flip, star);
+  box.dataset.way = way;
+  const plans = await soonPlans(from, to, trip.mode).catch(() => []);
   if (run !== usualRun) return;
   const p = plans.find((x) => x.confirmed);
-  if (!p) line.replaceChildren(el('span', 'muted', tr`No hay viajes ahora mismo.`));
+  if (!p) line.replaceChildren(el('span', 'muted', noTrips(trip.mode)));
   else {
     const rides = p.legs.filter((l) => l.mode !== 'walk');
     const [main, under] = leaving(p);
     line.replaceChildren(...rides.map((l) => badge(l.mode, l.line)),
       el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
     const { date, minute } = valenciaNow();
-    const later = await planLater(from, to, { date, minute }, usual.mode ?? 'both').catch(() => []);
+    const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
     if (run !== usualRun) return;
-    const next = later.map((x) => x.legs.find((l) => l.mode !== 'walk')).filter((l) => l.dep > rides[0].dep + 2).slice(0, 3).sort((a, b) => a.dep - b.dep);
-    if (next.length) then.textContent = tr`Después: ${next.map((l) => l.time).join(', ')}`;
+    const now = exit(p);
+    const next = later.map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
+    const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
+    if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
   }
   box.replaceChildren(open, flip, star);
 }
@@ -583,11 +599,11 @@ for (const end of ['from', 'to']) {
   const out = $(`#${end}`).closest('.field').querySelector('.results');
   addVoice($(`#${end}`), (text) => { out.replaceChildren(el('li', '', el('p', 'muted', text))); out.hidden = !text; });
 }
-$('#mode').value = trip.mode ?? 'both';
-$('#mode').onchange = (e) => { trip.mode = e.target.value; saveTrip(); $('#plans').replaceChildren(); calculate(); };
+$('#mode').value = trip.mode;
+$('#mode').onchange = (e) => { setMode(e.target.value, true); saveTrip(); $('#plans').replaceChildren(); calculate(); renderUsual(); };
 $('#usualSet').onclick = () => {
   const others = usuals.filter((u) => !sameTrip(u, trip));
-  usuals = others.length < usuals.length ? others : [...usuals, { from: trip.from, to: trip.to, mode: trip.mode ?? 'both' }];
+  usuals = others.length < usuals.length ? others : [...usuals, { from: trip.from, to: trip.to }];
   ranked = null;
   $('#usualUndo').hidden = true;
   store(USUALS_KEY, usuals);
@@ -653,9 +669,9 @@ function readEnd(part) {
   return Number.isFinite(lat) && Number.isFinite(lon) ? { kind: 'place', id: `${lat},${lon}`, name: name.join(':') || tr`Punto elegido`, lat, lon } : undefined;
 }
 function openTrip(from, to, mode) {
-  Object.assign(trip, { from: readEnd(from), to: readEnd(to), mode: ['metro', 'bus'].includes(mode) ? mode : 'both' });
+  Object.assign(trip, { from: readEnd(from), to: readEnd(to) });
+  if (['both', 'metro', 'bus'].includes(mode)) setMode(mode);
   saveTrip();
-  $('#mode').value = trip.mode;
   history.replaceState(null, '', '#/ir'); // al recargar no se pisa lo que se cambie después
 }
 
@@ -806,7 +822,7 @@ async function calculate() {
   const [from, to] = [trip.from, trip.to].map((s) => find(s.kind, s.id) ?? s);
   if (!$('#plans').children.length) status.textContent = tr`Calculando…`;
   const hasPlace = [from, to].every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
-  const mode = trip.mode ?? 'both';
+  const { mode } = trip;
   const other = chosenTime();
   if (other) {
     const at = hhmm(other.minute);
@@ -834,7 +850,7 @@ async function calculate() {
   if (run !== planRun) return;
   const onFoot = hasPlace ? walkMinutes(metres(from, to)) : Infinity;
   status.textContent = [
-    plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode === 'access' ? 'metro' : mode} ahora mismo. Prueba con Metro y bus.`,
+    plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : noTrips(mode),
     mode !== 'bus' && nightNote(valenciaNow().date),
     onFoot <= 30 ? tr`Andando son unos ${onFoot} min.` : '',
     about,
@@ -927,6 +943,7 @@ function route() {
     verify(place);
   }
   if (view === 'trip') { renderUsual(); renderTrip(); verify(trip.from, trip.to, ...usuals.flatMap((u) => [u.from, u.to])); } else { planRun++; usualRun++; }
+  if (view !== 'trip' && trip.mode !== chosenMode) setMode(chosenMode);
   if (sections[view]) store(LAST_KEY, sections[view]);
   refreshBoards();
 }

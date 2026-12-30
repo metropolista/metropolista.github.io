@@ -87,7 +87,7 @@ export function openImport({ data, stops, favs, getUsuals, describe, onSave }) {
     const swap = (s) => moved.find(([old]) => key(old) === key(s))?.[1] ?? s;
     const have = new Set(getUsuals().map((u) => wayKey({ from: swap(u.from), to: swap(u.to) })));
     for (const x of trips) {
-      x.now = { from: end(x.t.from), to: end(x.t.to), mode: x.t.mode };
+      x.now = { from: end(x.t.from), to: end(x.t.to) };
       x.bad = !x.now.from || !x.now.to || key(x.now.from) === key(x.now.to);
       x.same = !x.bad && have.has(wayKey(x.now));
       if (!x.bad && x.want) have.add(wayKey(x.now)); // la ida y la vuelta son el mismo trayecto
@@ -131,7 +131,6 @@ export function openImport({ data, stops, favs, getUsuals, describe, onSave }) {
     const left = places.some((x) => !x.same && !x.clash && !x.on);
     const room = r.full && (left || (savedPlaces().length >= MAX && places.some((x) => x.clash))) ? el('div', 'room', el('p', 'muted', tr`Caben ${MAX} lugares como máximo.`),
       savedPlaces().length ? button(tr`Hacer sitio`, '', () => openRoom(draw)) : null) : null;
-    const modes = { metro: tr`Solo metro`, bus: tr`Solo bus`, access: tr`Metro accesible` };
     const where = (s) => (s.kind !== 'place' || r.list.includes(s) ? s.name : s.detail.startsWith(s.name) ? s.detail : `${s.name}, ${s.detail}`); // sin guardar como lugar, con su dirección
     const at = box.scrollTop;
     const active = [...box.querySelectorAll('input,select')].indexOf(document.activeElement);
@@ -139,7 +138,7 @@ export function openImport({ data, stops, favs, getUsuals, describe, onSave }) {
       group(tr`Lugares`, places.map((x) => (x.clash ? clashRow(x, r.full)
         : option(x.p.name, x.p.detail, { on: x.on, same: !!x.same, off: !x.on && r.full, note: x.same ? (plain(x.same.name) === plain(x.p.name) ? tr`Ya lo tienes` : tr`Ya lo tienes como ${x.same.name}`) : '' }, (on) => { x.want = on; draw(); })))),
       room,
-      group(tr`Trayectos`, trips.filter((x) => x.now.from && x.now.to).map((x) => option(tr`A ${where(x.now.to)}`, [tr`Desde ${where(x.now.from)}`, modes[x.now.mode]].filter(Boolean).join(' · '),
+      group(tr`Trayectos`, trips.filter((x) => x.now.from && x.now.to).map((x) => option(tr`A ${where(x.now.to)}`, tr`Desde ${where(x.now.from)}`,
         { on: x.want && !x.bad, same: x.same, off: x.bad, note: x.bad ? tr`El origen y el destino son el mismo sitio.` : x.same ? tr`Ya lo tienes` : '' }, (on) => { x.want = on; draw(); }))),
       group(tr`Paradas`, favorites.map((x) => option(x.s.name, describe(x.s), { on: x.want, same: isFav(x.s), note: isFav(x.s) ? tr`Ya la tienes` : '' }, (on) => { x.want = on; draw(); }))),
     ].filter(Boolean));

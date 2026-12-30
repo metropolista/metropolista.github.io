@@ -9,7 +9,7 @@ import { tr } from './i18n.js';
 const ASKED = 5;
 const shuffle = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
-/** `trips`: devuelve los trayectos favoritos [{ from, to, mode }], con sus extremos al día. */
+/** `trips`: devuelve los trayectos favoritos [{ from, to }], con sus extremos al día. */
 export function createGuide({ box, el, btn, badge, trips }) {
   let runs = null;
   let run = 0;
@@ -189,7 +189,7 @@ export function createGuide({ box, el, btn, badge, trips }) {
   async function show(allStops) {
     stops = allStops;
     const me = ++run;
-    const list = trips().filter((t) => t.mode !== 'bus');
+    const list = trips();
     const title = el('h2', 'guideTitle', tr`Qué tren coger`);
     const add = el('a', 'btn', tr`Añadir un trayecto`);
     add.href = '#/ir';

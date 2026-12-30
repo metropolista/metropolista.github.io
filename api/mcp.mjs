@@ -79,7 +79,7 @@ const TOOLS = [
             properties: {
               origen: { type: 'string', maxLength: 120, description: `Nombre de uno de los lugares de esta misma llamada ("Casa"), o bien: ${PLACE}` },
               destino: { type: 'string', maxLength: 120, description: 'Igual que origen.' },
-              medio: { type: 'string', enum: [...Object.keys(NETS), 'metro_accesible'], description: 'Por defecto, metro_y_bus.' },
+              medio: { type: 'string', enum: [...Object.keys(NETS), 'metro_accesible'], description: 'Ya no se usa: el medio se elige en la app y vale para todos los trayectos.' },
             },
           },
         },
@@ -344,7 +344,7 @@ const run = {
         if (!from || !to) return;
         if (code(from) === code(to)) throw new Hint('El origen y el destino son el mismo sitio.');
         const way = (x) => [code(x.from), code(x.to)].sort().join();
-        const now = { from, to, mode: t.medio === 'metro_accesible' ? 'access' : LINK_MODE[t.medio ?? 'metro_y_bus'] };
+        const now = { from, to };
         if (!trips.some((x) => way(x) === way(now))) trips.push(now);
       });
     }
@@ -355,12 +355,12 @@ const run = {
     }
     if (problems.length) throw new Hint(`Todavía no hay enlace. Hay que resolver esto y repetir la llamada con todo:\n${problems.join('\n')}`);
     const called = (s) => (s.kind === 'place' ? (s.save ? s.name : `${s.name} (${s.detail})`) : label(s));
-    const modes = { both: 'metro y bus', metro: 'solo metro', bus: 'solo bus', access: 'metro accesible' };
     return [
       'Preparado, aún sin guardar:',
       ...places.map((p) => `- Lugar ${p.name}: ${p.detail}${p.note ? ` (${p.note})` : ''}`),
-      ...trips.map((t) => `- Trayecto de ${called(t.from)} a ${called(t.to)}, ${modes[t.mode]}, ida y vuelta`),
+      ...trips.map((t) => `- Trayecto de ${called(t.from)} a ${called(t.to)}, ida y vuelta`),
       ...favs.map((s) => `- Parada ${label(s)}`),
+      ...(trayectos.some((t) => t.medio) ? ['El medio (solo metro, metro y bus…) no va en el enlace: di a la persona que lo elija en Trayectos y valdrá para todos sus favoritos.'] : []),
       `Enlace: ${APP}${writeLink({ places: [...places, ...extra], trips, stops: favs })}`,
       'Di a la persona a qué dirección lleva cada lugar y dale el enlace en Markdown, copiado tal cual: si cambia un solo carácter, la app lo rechaza. Tiene que abrirlo en el móvil y tocar Guardar. Se añade a lo que ya tiene, y si ya hay un lugar con el mismo nombre, elige allí qué hacer.',
     ].join('\n');
