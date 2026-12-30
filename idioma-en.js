@@ -179,7 +179,7 @@ window.IDIOMA.texts = {
   "Hoy": "Today",
   "Hoy de {} a {}": "Today from {} to {}",
   "Hoy desde las {}": "Today from {}",
-  "Idioma": "Language",
+  "Lengua": "Language",
   "Iniciar trayecto": "Start trip",
   "Ir aquí": "Go here",
   "Junto a {}": "Next to {}",

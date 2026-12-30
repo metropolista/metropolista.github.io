@@ -14,7 +14,7 @@ export function setTheme(theme) {
 /** Cada opción: título, valores [valor, texto, nombre completo para lectores de pantalla], el actual y qué hacer al elegir otro. */
 const options = () => [
   {
-    title: tr`Idioma`,
+    title: tr`Lengua`,
     values: [['ca', 'Val', 'Valencià'], ['es', 'Esp', 'Español'], ['en', 'Eng', 'English']],
     current: lang,
     pick: (id) => { save('idioma', id); location.reload(); },
