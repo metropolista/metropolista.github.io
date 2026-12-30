@@ -163,7 +163,8 @@ nav{z-index:3}
 .star{color:var(--more)}.star svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.star[aria-pressed=true] svg{fill:currentColor}
 .nearby{display:block;margin-top:2px;font-size:.875rem;font-weight:600;color:var(--more)}
 #usualSet{display:flex;align-items:center;gap:8px;border:0;padding:6px 2px;font-size:.9375rem}
-#usual{display:flex;gap:8px;align-items:flex-start;margin-top:14px;border-color:var(--more)}
+/* Los botones van encima, en la esquina: solo les hacen sitio el destino y el origen; lo demás ocupa todo el ancho. */
+#usual{display:grid;grid-template-columns:1fr 44px 34px;gap:8px;align-items:start;margin-top:14px;border-color:var(--more)}#usual>*{grid-row:1}#usual>.usualOpen{grid-column:1/-1}#usual>.flip{grid-column:2}#usual>.star{grid-column:3}.usualOpen>h2,.usualOpen>h2+.muted{padding-right:94px}
 .usualOpen{flex:1;min-width:0;overflow-wrap:anywhere;border:0;padding:0;text-align:left}.flip{flex:none;width:44px;padding:0;font-size:1.1rem}
 .usualLine{display:flex;gap:4px 8px;align-items:center;min-height:36px;margin-top:6px}.usualLine strong{font-size:1.1rem}
 .notice{display:flex;gap:8px;align-items:flex-start;width:100%;margin-top:8px;padding:8px 10px;border:0;border-radius:8px;text-align:left;font-size:.875rem;line-height:1.35;background:color-mix(in srgb,#f0a020 20%,transparent)}
