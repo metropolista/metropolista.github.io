@@ -15,11 +15,15 @@ jobs:
         id: fuentes
         continue-on-error: true
         run: python3 scripts/horarios.py
+      - name: Contrastar la accesibilidad de las estaciones
+        id: accesos
+        continue-on-error: true
+        run: python3 scripts/accesos.py
       - name: Guardar y publicar si hay cambios
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add horarios network.js
+          git add horarios network.js accesos.json
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -29,7 +33,7 @@ jobs:
           # Un push hecho con este token no publica Pages por sí solo.
           gh api -X POST "repos/${{ github.repository }}/pages/builds"
       - name: Avisar si falló alguna fuente
-        if: steps.fuentes.outcome == 'failure'
+        if: steps.fuentes.outcome == 'failure' || steps.accesos.outcome == 'failure'
         run: exit 1
       - name: Avisar si cambian las reglas de zonas o las tarifas
         if: always()

@@ -219,3 +219,11 @@ nav{z-index:3}
 .versus{width:100%;table-layout:fixed;border-collapse:collapse;margin:10px 0;font-size:.9375rem;line-height:1.25}.versus th,.versus td{padding:9px 8px 9px 0;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
 .versus thead td,.versus thead th{border:0;color:var(--more)}.versus tbody th{font-weight:400;color:var(--muted)}
 .tickets{list-style:none;padding:0 14px}.tickets li{padding:11px 0}.tickets li+li{border-top:1px solid var(--line)}#cards .tickets p{margin:2px 0 0}.tickets strong{flex:none}
+.accessCard{margin-top:12px;padding:0 14px}.accessCard[open]{padding-bottom:14px}.accessCard summary{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;list-style:none;font-size:.875rem;color:var(--muted)}.accessCard summary::-webkit-details-marker{display:none}.accessCard summary::after{content:"";width:7px;height:7px;margin-left:auto;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg)}.accessCard[open] summary::after{transform:rotate(-135deg)}.accessCard p{margin:6px 0 0}.accessCard .go{margin-top:12px}
+.access{max-height:92dvh}.access ul{flex:0 1 auto;min-height:120px}.accessMap{flex:none;height:min(40dvh,320px);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.accessBy{margin:-4px 2px 0;font-size:.6875rem}.accessBy a{color:inherit}
+.access li button{justify-content:flex-start;gap:12px;padding:8px}.access li strong,.access li small{display:block}.access li small{color:var(--muted)}.access li.sel button{background:color-mix(in srgb,var(--violet) 18%,transparent)}
+.door{flex:none;display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;min-height:0;padding:0;border:1.5px solid var(--muted);border-radius:7px;background:var(--card);color:var(--muted)}
+.door svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.door.lift,.door.maybe,.door.ramp{width:34px;height:34px;background:var(--btn);border-color:#fff;color:var(--onbtn)}.door.maybe{background:var(--card);border:2px dashed var(--btn);color:var(--more)}.door.lift svg,.door.maybe svg,.door.ramp svg{width:22px;height:22px}
+.maplibregl-marker.door.on{box-shadow:0 0 0 4px var(--accent);z-index:3}

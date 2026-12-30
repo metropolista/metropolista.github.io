@@ -11,6 +11,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Qué billete comprar (`tarjetas.js`, `#/tarjetas`): precios escritos a mano, vigilados por `scripts/tarifas.py`. Pasada la fecha `UNTIL` dejan de mostrarse hasta que se revisen.
 - Plano (`plano.js`, `#/plano`): dibujo propio, no el oficial. Si Metrovalencia abre una estación hay que colocarla ahí a mano; mientras tanto, no sale en el plano.
 - Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
+- Accesibilidad (`access.js`): plataformas y averías de ascensor, de la web de Metrovalencia; sitio de ascensores y accesos, de OpenStreetMap (`scripts/accesos.py` genera `accesos.json` a diario). Lo que no consta se dice.
 - Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.
 - Mapa de "Cerca de mí" (`near.js`): teselas de OpenFreeMap con MapLibre GL, incluido en `vendor/maplibre/` y cargado solo al abrir el mapa.
 - Letra del nombre: Righteous, incluida en `vendor/righteous/` con su licencia (SIL OFL). Solo se usa en la cabecera y la portada.

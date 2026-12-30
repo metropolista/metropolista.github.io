@@ -1,5 +1,6 @@
 // Ajustes: la rueda de la cabecera. Para añadir una opción, otra entrada en `options`.
 import { closeOutside } from './dialog.js';
+import { shown } from './access.js';
 import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
@@ -22,6 +23,12 @@ const options = () => [
     values: [['dark', tr`Oscuro`], ['light', tr`Claro`]],
     current: document.documentElement.dataset.theme,
     pick: (theme) => { save('tema', theme); setTheme(theme); },
+  },
+  {
+    title: tr`Mostrar accesibilidad`,
+    values: [['si', tr`Sí`], ['no', tr`No`]],
+    current: shown() ? 'si' : 'no',
+    pick: (value) => { save('accesibilidad', value); dispatchEvent(new Event('hashchange')); }, // vuelve a pintar lo que se ve
   },
 ];
 

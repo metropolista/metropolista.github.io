@@ -7,6 +7,7 @@ import { placeSearch, toPlace, whereAmI } from './places.js';
 import { createNear } from './near.js';
 import { buildNodes, createFollow } from './follow.js';
 import { alertsFor, when as alertWhen } from './alerts.js';
+import { createAccess } from './access.js';
 import { openOrder } from './order.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
@@ -137,6 +138,7 @@ async function refreshBoards() {
 }
 
 const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.3"/></svg>';
+const accessCard = createAccess({ el, btn, warn: WARN });
 /** Una línea por aviso que afecte a la parada; nada si no hay. */
 function notices(s) {
   const box = el('div', 'notices');
@@ -388,6 +390,7 @@ function renderStop(kind, id) {
     el('h2', '', s.name), el('div', 'muted', describe(s)),
     el('div', 'actions stopActions', btn(tr`Salir de aquí`, go('from'), 'main'), btn(tr`Ir aquí`, go('to')), fav),
     el('article', 'card', el('div', 'top', el('div', 'muted', tr`Salidas`), corner), notices(s), board(s, 7, corner)),
+    ...accessCard(s),
   );
 }
 
@@ -795,7 +798,7 @@ async function keepCopy() {
   if (offline()) return;
   const sw = navigator.serviceWorker;
   if (!sw.controller) await new Promise((ok) => { sw.addEventListener('controllerchange', ok, { once: true }); });
-  const files = [...appFiles(), 'manifest.webmanifest', 'icon-192.png', 'icon.svg?v=2', 'idioma-ca.js', 'idioma-en.js'];
+  const files = [...appFiles(), 'accesos.json', 'manifest.webmanifest', 'icon-192.png', 'icon.svg?v=2', 'idioma-ca.js', 'idioma-en.js'];
   const kept = new Set();
   for (const net of ['metro', 'bus']) {
     const { days } = await (await fetch(`horarios/${net}/dias.json`)).json();

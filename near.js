@@ -16,7 +16,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const key = (s) => `${s.kind}:${s.id}`;
 
 /** Callejero simplificado con los colores de la app. */
-function mapStyle(light) {
+export function mapStyle(light) {
   const c = light
     ? { water: '#cfdcf5', park: '#e3f0e2', building: '#f0eaf7', road: '#ffffff', casing: '#ddd2ec', rail: '#c9b8e6' }
     : { water: '#16233f', park: '#17261f', building: '#1a142b', road: '#34294f', casing: '#120e1f', rail: '#4d3b78' };
