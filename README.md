@@ -8,6 +8,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Retrasos de metro: la web de Metrovalencia, a través de `api/metro.mjs`, desplegado en Vercel (proyecto `metropolista-app`). Si falla, se muestra el horario previsto.
 - Sin cobertura (`sw.js`): copia de lo que se usa y del horario de las favoritas. Manda siempre la red; no hace falta cambiar nada al publicar una versión.
 - Zona del billete (`zones.js`): zona de cada estación del GTFS de Metrovalencia y reglas de su web. Si falta un dato, no se muestra nada. `scripts/tarifas.py` compara a diario las reglas y tarifas oficiales con las revisadas y avisa si cambian.
+- Qué billete comprar (`tarjetas.js`, `#/tarjetas`): precios escritos a mano, vigilados por `scripts/tarifas.py`. Pasada la fecha `UNTIL` dejan de mostrarse hasta que se revisen.
 - Plano (`plano.js`, `#/plano`): dibujo propio, no el oficial. Si Metrovalencia abre una estación hay que colocarla ahí a mano; mientras tanto, no sale en el plano.
 - Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
 - Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.

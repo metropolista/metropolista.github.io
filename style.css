@@ -192,7 +192,7 @@ nav{z-index:3}
 .live.late{display:inline-block;padding:1px 6px;border-radius:6px;color:var(--late);background:color-mix(in srgb,var(--late) 18%,transparent)}
 :root{--late:#ffb04d}[data-theme=light]{--late:#8f4e00}
 .dest:has(.late) .clamp{-webkit-line-clamp:1}
-#toPlan{margin-left:auto;border:0;padding:8px 6px;color:var(--more);font-weight:600}
+.helpLinks{display:flex;gap:8px;margin-top:8px}.helpLinks .btn{flex:auto;padding:6px 8px;color:var(--more);font-size:.9375rem;font-weight:600}
 .onPlan .foot{display:none}
 .planChips{display:flex;gap:2px;margin:0 -6px 8px;justify-content:space-between}.planChips button{flex:1;min-width:0;padding:4px 0;border:0;display:grid;place-items:center;border-radius:12px}
 .planChips.some button[aria-pressed=false]{opacity:.35}.planChips button[aria-pressed=true]{background:color-mix(in srgb,var(--violet) 30%,transparent)}
@@ -213,3 +213,9 @@ nav{z-index:3}
 .prefs h2:not(:first-child){margin-top:8px}
 .choice{display:flex;gap:8px}.choice button{flex:1;min-width:0;font-weight:600}.choice [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
 @media (max-width:300px){.brand>svg{display:none}}
+#cards h2{margin:22px 0 8px}#cards h2:first-child{margin-top:4px;font-size:1.25rem}#cards h3{margin:0;font-size:1rem}#cards p{margin:6px 0}#cards a{color:var(--more)}#cards ul.card{margin:12px 0}
+.zoneBar{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.zoneBar a{padding:12px 0 12px 12px;font-size:.875rem;font-weight:600;text-decoration:none}
+.zonePick{display:flex;gap:6px;margin-bottom:12px}.zonePick button{flex:1;min-width:0;padding:8px 0;font-weight:600}.zonePick [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
+.versus{width:100%;table-layout:fixed;border-collapse:collapse;margin:10px 0;font-size:.9375rem;line-height:1.25}.versus th,.versus td{padding:9px 8px 9px 0;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
+.versus thead td,.versus thead th{border:0;color:var(--more)}.versus tbody th{font-weight:400;color:var(--muted)}
+.tickets{list-style:none;padding:0 14px}.tickets li{padding:11px 0}.tickets li+li{border-top:1px solid var(--line)}#cards .tickets p{margin:2px 0 0}.tickets strong{flex:none}

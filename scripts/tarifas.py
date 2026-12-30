@@ -1,7 +1,7 @@
 """Avisa si cambian las reglas de zonas o las tarifas en la web de Metrovalencia.
 
 Uso: python3 scripts/tarifas.py            compara con scripts/tarifas.json; si algo cambia, dice qué y termina con error
-     python3 scripts/tarifas.py --guardar  da por revisada la versión publicada (después de comprobar zones.js y los textos de app.js)
+     python3 scripts/tarifas.py --guardar  da por revisada la versión publicada (después de comprobar zones.js, tarjetas.js y los textos de app.js)
 """
 import hashlib, html, json, pathlib, re, sys, time, urllib.request
 
@@ -14,6 +14,7 @@ PARTS = {
                               ('¿Cuánto tiempo dura el transbordo gratuito?', 'Por ejemplo')],
     'nuestras-tarifas/': [('Tarifas y ámbito zonal de los Títulos de coordinación', 'Es el soporte habitual'),
                           ('Títulos válidos para viajar en la red de metro y tranvía', 'Es el soporte habitual')],
+    'nuestras-tarifas-temporales/': [('Nuestras tarifas temporales', 'Emisión del título Móbilis30')],
 }
 
 
@@ -52,4 +53,4 @@ else:
     changed = [k for k in {**seen, **now} if seen.get(k) != now.get(k)]
     if changed:
         raise SystemExit('Han cambiado las reglas de zonas o las tarifas de Metrovalencia:\n' + '\n'.join(f'- {WEB}{k}' for k in changed)
-                         + '\nRevisa zones.js y los textos de app.js, y después ejecuta scripts/tarifas.py --guardar.')
+                         + '\nRevisa zones.js, tarjetas.js y los textos de app.js, y después ejecuta scripts/tarifas.py --guardar.')

@@ -1,5 +1,6 @@
 import { loadZones, zoneOf } from './zones.js';
 import { createPlan } from './plano.js';
+import { createCards } from './tarjetas.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, loadStops, valenciaSeconds } from './sources.js';
 import { openSetup } from './setup.js';
 import { placeSearch, toPlace, whereAmI } from './places.js';
@@ -598,14 +599,12 @@ function openZone(zone, rides) {
   const metro = rides.some((l) => l.mode === 'metro');
   const bus = rides.some((l) => l.mode === 'bus');
   const changes = rides.filter((l, i) => i && (l.mode === 'bus' || rides[i - 1].mode === 'bus')).length; // entre metro y tranvía no cuentan
-  const link = el('a', 'btn', tr`Tarifas en Metrovalencia`);
-  Object.assign(link, { href: `https://www.metrovalencia.es/${{ es: 'es/nuestras-tarifas', ca: 'ca/tarifes', en: 'en/fares' }[lang]}/`, target: '_blank', rel: 'noopener' });
   const dialog = el('dialog', 'days run');
   dialog.setAttribute('aria-label', tr`Zona ${zoneName(zone)}`);
   dialog.append(...[el('h2', '', tr`Zona ${zoneName(zone)}`), el('p', '', metro ? ZONE_TEXT[zone] : tr`Toda la EMT está en la zona A.`),
     metro && bus ? el('p', '', `${tr`Combina metro y bus: el sencillo de metro y la TuiN no sirven en el bus.`} ${changes > 1 ? tr`Con SUMA solo es gratis un transbordo; los demás pueden gastar otro viaje.` : tr`Con SUMA vale el mismo viaje si cambias antes de 90 minutos.`}`) : null,
     metro && !bus ? el('p', 'muted', tr`Con TuiN no hay que elegir zona: vale para todo el metro y el tranvía.`) : null,
-    metro ? btn(tr`Ver las zonas en el plano`, () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, metro ? link : null, btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
+    metro ? btn(tr`Ver las zonas en el plano`, () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, btn(tr`Qué billete comprar`, () => { dialog.close(); location.hash = `#/tarjetas/${zone === 'A o B' ? 'A' : zone}`; }), btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -723,6 +722,7 @@ function ongoing() {
 
 /* Plano del metro */
 const plan = createPlan({ box: $('#plan'), el, btn, badge, open: (id) => { location.hash = `#/parada/metro/${id}`; } });
+const cards = createCards({ box: $('#cards'), el, btn });
 
 /* Navegación */
 let view = 'home';
@@ -738,14 +738,15 @@ function route() {
     history.replaceState(null, '', '#/');
     if (proposed.length) setTimeout(() => setup({ proposed }));
   }
-  view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
-  for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan']) $(`#${v}`).hidden = v !== view;
-  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  view = page === 'viaje' ? 'follow' : page === 'plano' ? 'plan' : page === 'tarjetas' ? 'cards' : page === 'cerca' ? 'near' : page === 'ir' ? 'trip' : page === 'parada' ? 'stop' : 'home';
+  for (const v of ['home', 'stop', 'trip', 'near', 'follow', 'plan', 'cards']) $(`#${v}`).hidden = v !== view;
+  document.querySelectorAll('nav a').forEach((a) => (a.hash === ({ trip: '#/ir', follow: '#/ir', plan: '#/ir', cards: '#/ir', near: '#/cerca' }[view] ?? '#/') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.querySelectorAll('.results').forEach((r) => { r.hidden = true; });
   boards = [];
   ongoing();
-  document.body.classList.toggle('onPlan', view === 'plan');
+  document.body.classList.toggle('onPlan', view === 'plan' || view === 'cards');
   if (view === 'plan' && stops.length) plan.show(stops, kind === 'zonas');
+  if (view === 'cards') cards.show(kind);
   if (view === 'follow') follow.show(); else follow.leave();
   if (view === 'home') renderHome();
   if (view === 'stop') { let code = ''; try { code = decodeURIComponent(id ?? ''); } catch { /* enlace mal formado */ } renderStop(kind, code); }
