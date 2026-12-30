@@ -6,6 +6,7 @@ const CARTO = 'https://www.cartociudad.es/geocoder/api/geocoder';
 const PHOTON = 'https://photon.komoot.io/api/';
 const CENTRE = { lat: 39.47, lon: -0.376 };
 const REACH = 45000; // metros desde el centro: hasta donde llega la red de metro
+const STREET = /^(calle|carrer|c\/|plaza|placa|pza|pl\.|avenida|avinguda|avda|av\.|paseo|passeig|gran via|camino|cami|ronda)(\s|$|(?<=[/.]))/;
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const inside = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && metres(CENTRE, p) < REACH;
 // CartoCiudad escribe las calles en mayúsculas.
@@ -33,7 +34,7 @@ async function carto(q) {
       const at = Number(a.lat) ? { lat: Number(a.lat), lon: Number(a.lng) } : null;
       const [name, ...rest] = pretty(a.address).split(/, | (?=\()/);
       return {
-        name, detail: rest.join(', ').replace(/[()]/g, '') || a.muni || '', at,
+        name, detail: rest.join(', ').replace(/[()]/g, '') || a.muni || '', town: a.muni, at,
         locate: async () => {
           if (at) return at;
           const f = await get(`${CARTO}/find`, { q: a.address, id: a.id, type: a.type });
@@ -49,7 +50,7 @@ async function photon(q) {
     const p = f.properties;
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
     const at = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
-    return { name: p.name || street, detail: [p.name && street, p.city || p.town || p.county].filter(Boolean).join(', '), at, locate: async () => at };
+    return { name: p.name || street, detail: [p.name && street, p.city || p.town || p.county].filter(Boolean).join(', '), town: p.city || p.town, at, locate: async () => at };
   }).filter((p) => p.name && inside(p.at));
 }
 
@@ -58,7 +59,14 @@ export async function searchPlaces(q) {
   const [streets, sites] = await Promise.allSettled([carto(q), photon(q)]);
   if (streets.status === 'rejected' && sites.status === 'rejected') throw streets.reason;
   const [a, b] = [streets.value ?? [], sites.value ?? []];
-  const order = /\d/.test(q) ? [...a.slice(0, 4), ...b, ...a.slice(4)] : [...b.slice(0, 4), ...a, ...b.slice(4)];
+  const street = STREET.test(norm(q));
+  const order = street || /\d/.test(q) ? [...a.slice(0, 4), ...b, ...a.slice(4)] : [...b.slice(0, 4), ...a, ...b.slice(4)];
+  // Una calle o plaza sin municipio es la de València; muchos pueblos tienen otra con el mismo nombre.
+  const ours = (p) => /^val[eè]ncia$/i.test(p.town ?? '');
+  // «Calle Sueca» está en València; «Calle Mayor, Sueca», en Sueca.
+  const words = norm(q).replace(STREET, ' ').replace(/^(\s|de |del |la |el |els |les |los |las |l'|d')+/, '').trim();
+  const rank = (p) => (ours(p) ? 1 : p.town && words !== norm(p.town) && words.includes(norm(p.town)) ? 2 : 0);
+  if (street) order.sort((x, y) => rank(y) - rank(x));
   const kept = [];
   for (const p of order) {
     const same = (k) => (norm(k.name) === norm(p.name) && norm(k.detail) === norm(p.detail)) || (k.at && p.at && metres(k.at, p.at) < 15);

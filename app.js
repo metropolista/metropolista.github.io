@@ -17,6 +17,7 @@ const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
 const TRIP_KEY = 'viaje-v1';
 const LAST_KEY = 'seccion-v1';
+const MODES = ['both', 'metro', 'bus'];
 const USUALS_KEY = 'habituales-v1';
 const USUAL_KEY = 'habitual-v1'; // cuando se llamaban habituales y solo se podía guardar uno
 const $ = (s) => document.querySelector(s);
@@ -49,23 +50,31 @@ const clock = (m) => {
   return `${String(Math.floor(t / 60) % 24).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 };
 
+const sections = { home: '#/', trip: '#/ir', near: '#/cerca' }; // secciones del menú
 let stops = [];
 /* Favoritos traídos de la dirección anterior: #/traer/<lo guardado>. Solo si aquí no hay nada, para no pisarlo. */
 if (location.hash.startsWith('#/traer/')) {
+  let next = './';
   try {
     const old = JSON.parse(decodeURIComponent(location.hash.slice(8)));
+    if (/^#\/(ir|parada|favoritas|cerca|plano)(\/|$)/.test(old.ir)) next += old.ir;
     if (!load(FAV_KEY, null) && !load(USUALS_KEY, null)) {
       for (const k of [FAV_KEY, LINES_KEY, TRIP_KEY, LAST_KEY, USUALS_KEY, USUAL_KEY]) if (JSON.parse(old[k] ?? 'null')) localStorage.setItem(k, old[k]);
       if (['light', 'dark'].includes(old.tema)) localStorage.setItem('tema', old.tema);
     }
   } catch { /* enlace incompleto: se empieza de cero */ }
-  history.replaceState(null, '', './');
+  history.replaceState(null, '', next);
   location.reload();
 }
-let favs = load(FAV_KEY, null);
-if (!Array.isArray(favs)) favs = [];
+// Lo guardado puede venir de un enlace: se descarta lo que no tenga la forma esperada.
+const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isStop = (s) => isObject(s) && ['metro', 'bus'].includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
+const isEnd = (s) => isStop(s) || (isObject(s) && s.kind === 'place' && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+const listOf = (x, ok) => (Array.isArray(x) ? x.filter(ok) : []);
+let favs = listOf(load(FAV_KEY, null), isStop);
 const lines = load(LINES_KEY, {}); // líneas y destinos elegidos en cada parada
-const trip = load(TRIP_KEY, {});
+for (const k of Object.keys(lines)) if (!Array.isArray(lines[k]) || !lines[k].every((x) => typeof x === 'string')) delete lines[k];
+const trip = Object.fromEntries(Object.entries(load(TRIP_KEY, {})).filter(([k, v]) => (k === 'mode' ? MODES.includes(v) : ['from', 'to'].includes(k) && isEnd(v))));
 // «Mi ubicación» no se guarda: al volver a abrir la app ya no sería la misma.
 const saveTrip = () => store(TRIP_KEY, { ...trip, from: trip.from?.here ? undefined : trip.from, to: trip.to?.here ? undefined : trip.to });
 let boards = []; // paradas visibles, con su hueco en pantalla
@@ -159,7 +168,8 @@ function openNotice(a, s) {
 }
 
 /* Trayectos favoritos: arriba, en tarjeta, el que más encaja ahora; los demás, en una línea cada uno */
-let usuals = load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)].filter(Boolean); // [{ from, to, mode, opens }]
+let usuals = listOf(load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)], (u) => isObject(u) && isEnd(u.from) && isEnd(u.to))
+  .map((u) => ({ ...u, mode: MODES.includes(u.mode) ? u.mode : 'both', opens: listOf(u.opens, Number.isFinite) })); // [{ from, to, mode, opens }]
 let ranked = null; // { at, list: [{ u, back }] }: orden y sentido, hasta que pasa media hora
 let usualRun = 0;
 if (usuals.length) { delete trip.from; delete trip.to; } // con favoritos, al abrir la app se ven ellos y no el último viaje
@@ -720,9 +730,8 @@ const plan = createPlan({ box: $('#plan'), el, btn, badge, open: (id) => { locat
 
 /* Navegación */
 let view = 'home';
-const sections = { home: '#/', trip: '#/ir', near: '#/cerca' }; // secciones del menú
 // Al abrir la app se vuelve a la última sección usada; un enlace a algo concreto manda.
-if (['', '#/'].includes(location.hash) && load(LAST_KEY, '#/') !== '#/') history.replaceState(null, '', load(LAST_KEY));
+if (['', '#/'].includes(location.hash) && ['#/ir', '#/cerca'].includes(load(LAST_KEY, ''))) history.replaceState(null, '', load(LAST_KEY));
 function route() {
   const [, page, kind, id, mode] = location.hash.split('/');
   if (page === 'ir' && kind && id && stops.length) openTrip(kind, id, mode);
