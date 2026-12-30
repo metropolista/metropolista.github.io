@@ -531,8 +531,12 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   input.addEventListener('input', () => { onEdit(); show(); });
   input.addEventListener('focus', () => { input.select(); offer(); });
   const field = input.closest('.field');
-  document.addEventListener('pointerdown', (e) => { if (!field.contains(e.target)) out.hidden = true; });
-  field.addEventListener('focusout', (e) => { if (e.relatedTarget && !field.contains(e.relatedTarget)) out.hidden = true; });
+  // Al cerrarse la lista lo de debajo sube: se espera a que acabe el toque, para que no caiga en otro botón.
+  let touching = false;
+  document.addEventListener('pointerdown', () => { touching = true; }, true);
+  document.addEventListener('keydown', () => { touching = false; }, true);
+  document.addEventListener('pointerup', (e) => { if (!field.contains(e.target)) setTimeout(() => { out.hidden = true; }, 100); });
+  field.addEventListener('focusout', (e) => { if (!touching && e.relatedTarget && !field.contains(e.relatedTarget)) out.hidden = true; });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') out.querySelector('button:not(.placeChip)')?.click();
     if (e.key === 'Escape') out.hidden = true;
