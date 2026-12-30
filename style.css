@@ -1,11 +1,12 @@
-:root{color-scheme:dark;--bg:#120e1f;--card:#1d1730;--ink:#f3effa;--muted:#b3a8c9;--line:#382c54;--accent:#ff6ad5;--onaccent:#2a0a24;--violet:#b98af5;--btn:#8b45d6;--onbtn:#fff;--more:#b98af5}
-:root[data-theme=light]{color-scheme:light;--bg:#faf7fd;--card:#fff;--ink:#1b1140;--muted:#665c7e;--line:#e3daf0;--accent:#b5179e;--onaccent:#fff;--violet:#6a35d0;--btn:#b5179e;--onbtn:#fff;--more:#b5179e}
+:root{color-scheme:dark;--bg:#0c0916;--card:#241c3c;--ink:#fbf9ff;--muted:#c9c0dc;--line:#4a3c70;--sep:#3d3160;--fill:#352a58;--edge:#5b4a8a;--field:#17112a;--fieldline:#6a58a0;--bar:#1b1430;--cardline:transparent;--lift:0 0 0 1px #ffffff14,0 6px 18px #0009;--barlift:0 -6px 18px #000a;--accent:#ff6ad5;--onaccent:#2a0a24;--violet:#b98af5;--btn:#8b45d6;--onbtn:#fff;--more:#b98af5}
+:root[data-theme=light]{color-scheme:light;--bg:#faf7fd;--card:#fff;--ink:#1b1140;--muted:#665c7e;--line:#e3daf0;--sep:#e3daf0;--fill:transparent;--edge:#e3daf0;--field:#fff;--fieldline:#e3daf0;--bar:#fff;--cardline:#e3daf0;--lift:none;--barlift:none;--accent:#b5179e;--onaccent:#fff;--violet:#6a35d0;--btn:#b5179e;--onbtn:#fff;--more:#b5179e}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header,main{max-width:640px;margin:auto;padding:12px 16px}
 header{display:flex;gap:8px;align-items:center;padding-top:calc(12px + env(safe-area-inset-top))}
 h1{font-size:1rem;margin:0 auto 0 0;min-width:0}h2{font-size:1.1rem;margin:0}
-button,.btn{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer}
+button,.btn{font:inherit;color:inherit;background:var(--fill);border:1px solid var(--edge);border-radius:10px;padding:8px 12px;min-height:44px;cursor:pointer}
+.results button,.open,.days li button,.setup .more,.path button,.only button,.star,.planChips button,#hereShow,.nearRow,.usualOpen,.usualRow,#usualSet{background:none}
 header button{flex:none;width:44px;padding:0;display:grid;place-items:center}
 header button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .brand{display:inline-flex;align-items:center;gap:10px;color:inherit;text-decoration:none}
@@ -20,7 +21,7 @@ button.main{background:var(--btn);color:var(--onbtn);border-color:var(--btn);fon
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 [data-touch] :focus-visible:not(input[type=search]){outline:0}
 label{display:block;font-size:.875rem;color:var(--muted);margin-bottom:4px}
-input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;min-height:48px}
+input{width:100%;font:inherit;color:inherit;background:var(--field);border:1px solid var(--fieldline);border-radius:10px;padding:12px;min-height:48px}
 .results{list-style:none;margin:4px 0 0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
 .results li+li{border-top:1px solid var(--line)}
 .results button{width:100%;text-align:left;border:0;border-radius:0}
@@ -30,12 +31,12 @@ input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px so
 .tripBar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
 .quiet{font:inherit;color:var(--muted);background:transparent;border:0;min-height:44px;padding:0 2px;cursor:pointer;text-align:right}
 .quiet option{color:var(--ink);background:var(--card)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card{background:var(--card);border:1px solid var(--cardline);box-shadow:var(--lift);border-radius:14px;padding:14px}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:start}
 .top>:first-child{min-width:0}
 .open{border:0;padding:0;text-align:left;min-height:44px}
 .actions{display:flex;gap:6px;flex-wrap:wrap}.stopActions{margin:14px 0}
-.dep{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.dep{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--sep)}
 .dep:first-child{border:0}
 .badge{display:inline-grid;place-items:center;box-sizing:border-box;min-width:32px;height:32px;line-height:1;font-weight:700;color:#fff;background:#4b5963}
 .metro.badge{border-radius:16px;padding:0 6px}.bus.badge{min-width:38px;height:26px;border-radius:7px;padding:0 7px}
@@ -46,7 +47,7 @@ input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px so
 .when small{display:block;font-weight:400;color:var(--muted)}
 .chain{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
 .steps{margin:0;padding:0;list-style:none}.steps li{padding:8px 0;border-top:1px solid var(--line)}
-nav{position:fixed;inset:auto 0 0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 12px calc(6px + env(safe-area-inset-bottom));gap:8px;justify-content:center}
+nav{position:fixed;inset:auto 0 0;display:flex;background:var(--bar);border-top:1px solid var(--edge);box-shadow:var(--barlift);padding:6px 12px calc(6px + env(safe-area-inset-bottom));gap:8px;justify-content:center}
 nav a{flex:1;max-width:300px;text-align:center;color:var(--muted);text-decoration:none;padding:12px 8px;border-radius:10px;min-height:48px}
 nav a[aria-current]{color:var(--onbtn);background:var(--btn);font-weight:600}
 .corner{display:flex;gap:6px;flex:none}
@@ -279,3 +280,5 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .track2+.lineName{margin-top:18px}
 .prefList{display:flex;flex-direction:column;gap:10px;flex:none}.prefList p{margin:0;font-size:.875rem}.usualItem .flip{width:40px;border:0;background:none;color:var(--muted)}
 .days li .off{opacity:.5}.days .why{margin:0;padding:0 12px;font-size:.875rem}.days .why:not(:empty){padding-bottom:8px}
+
+:root:not([data-theme=light]) input::placeholder{color:#a89fc0}
