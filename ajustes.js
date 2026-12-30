@@ -9,7 +9,7 @@ const save = (key, value) => { try { localStorage.setItem(key, value); } catch {
 
 export function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#faf7fd' : '#0c0916';
+  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#f3eef9' : '#0c0916';
 }
 
 const BLOCKED = tr`El navegador no deja usar la ubicación. Permítela para esta página en los ajustes del navegador o del móvil.`;
