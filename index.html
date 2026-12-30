@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Metropolista</title>
+<meta name="description" content="Próximas salidas y combinaciones de metro y bus en València">
+<meta name="theme-color" content="#120e1f">
+<script>try{if(localStorage.getItem('tema')==='light')document.documentElement.dataset.theme='light'}catch(e){}</script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1><a class="brand" href="#/">
+    <svg viewBox="6 6 84 84" width="50" height="50" aria-hidden="true"><circle cx="48" cy="48" r="42" fill="#4B2BB8"/><circle cx="48" cy="45" r="32" fill="#A04BE0"/><circle cx="48" cy="42" r="22" fill="#FFD9F2"/><g transform="translate(48 43) scale(1.2) translate(-48 -47.5)"><path d="M41 60L33 76M55 60L63 76" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><rect x="37" y="33" width="22" height="29" rx="7" fill="#140B33"/><rect x="40.5" y="38" width="15" height="11" rx="3" fill="#FFD9F2"/><circle cx="42.5" cy="55.5" r="2.3" fill="#FFFFFF"/><circle cx="53.5" cy="55.5" r="2.3" fill="#FFFFFF"/></g></svg>
+    <span><strong class="name"><b>Metropolista</b><svg viewBox="0 0 140 8" preserveAspectRatio="none" aria-hidden="true"><path d="M2 4H138" stroke="#A04BE0" stroke-width="2"/><path d="M92 4H138" stroke="#E83FB8" stroke-width="2"/><ellipse cx="92" cy="4" rx="3.5" ry="3.5" fill="#E83FB8"/></svg></strong><span class="tag">Metro y bus de València</span></span>
+  </a></h1>
+  <button id="theme" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg>
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="moon"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>
+  </button>
+  <button id="refresh" type="button" aria-label="Actualizar" title="Actualizar">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
+  </button>
+</header>
+<script>
+// Portada al abrir la app: una vez por apertura, encima de la página mientras esta carga.
+try{if(!sessionStorage.getItem('portada')){sessionStorage.setItem('portada','1');
+const p=document.createElement('div');p.id='splash';p.setAttribute('aria-hidden','true');
+for(const n of document.querySelector('.brand').children)p.append(n.cloneNode(true));
+p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catch(e){}
+</script>
+<main>
+  <a id="ongoing" href="#/viaje" hidden></a>
+  <section id="follow" hidden></section>
+  <section id="home">
+    <div class="field">
+      <label for="q">Buscar paradas</label>
+      <div class="withHere"><input id="q" type="search" placeholder="Nombre, calle, número o línea" autocomplete="off"><button id="qHere" type="button" aria-label="Paradas cerca de mí" title="Paradas cerca de mí"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+      <ul class="results" hidden></ul>
+    </div>
+    <p id="qStatus" class="muted" role="status"></p>
+    <div id="favs"></div>
+  </section>
+  <section id="stop" hidden></section>
+  <section id="near" hidden>
+    <div class="field">
+      <label for="goal">¿A dónde quieres ir?</label>
+      <input id="goal" type="search" placeholder="Opcional: calle, lugar o parada" autocomplete="off">
+      <ul class="results" hidden></ul>
+    </div>
+    <div class="hereBar"><span class="muted">Desde <strong id="hereName">tu ubicación</strong></span><button id="hereShow" type="button">Cambiar</button>
+      <button id="locate" type="button" aria-label="Usar mi ubicación" title="Usar mi ubicación"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button></div>
+    <div class="field" id="hereField" hidden>
+      <label for="here">¿Dónde estás?</label>
+      <input id="here" type="search" placeholder="Calle, lugar o parada" autocomplete="off">
+      <ul class="results" hidden></ul>
+    </div>
+    <div id="map" hidden></div>
+    <p id="mapBy" hidden>Mapa: <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, datos de <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a></p>
+    <p id="nearStatus" class="muted" role="status"></p>
+    <ul id="nearStops"></ul>
+  </section>
+  <section id="trip" hidden>
+    <div class="field">
+      <label for="from">Origen</label>
+      <input id="from" type="search" placeholder="Calle, lugar, estación o parada" autocomplete="off">
+      <ul class="results" hidden></ul>
+    </div>
+    <div class="tripBar">
+      <button id="swap" type="button">⇅ Intercambiar</button>
+      <select id="mode" class="quiet" aria-label="Medio de transporte">
+        <option value="both">Metro y bus</option>
+        <option value="metro">Solo metro</option>
+        <option value="bus">Solo bus</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="to">Destino</label>
+      <input id="to" type="search" placeholder="Calle, lugar, estación o parada" autocomplete="off">
+      <ul class="results" hidden></ul>
+    </div>
+    <div class="whenBar">
+      <select id="when" class="quiet" aria-label="Cuándo">
+        <option value="now">Salir ahora</option>
+        <option value="leave">Salir a las…</option>
+        <option value="arrive">Llegar antes de…</option>
+      </select>
+      <input id="whenAt" type="datetime-local" aria-label="Día y hora" hidden>
+      <a id="toPlan" class="btn" href="#/plano">Plano del metro</a>
+    </div>
+    <button id="usualSet" class="star" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg><span></span></button>
+    <p id="tripStatus" class="muted" role="status"></p>
+    <div id="plans"></div>
+    <article id="usual" class="card" hidden></article>
+    <article id="usualMore" class="card" aria-label="Otros trayectos favoritos" hidden></article>
+    <div id="usualUndo" class="card undo" role="status" hidden></div>
+  </section>
+  <section id="plan" hidden></section>
+  <p id="listStatus" class="muted" role="status"></p>
+  <p class="muted foot">App no oficial. Datos de Metrovalencia (FGV), el Geoportal de València y la EMT. Las salidas marcadas "En directo" incluyen retrasos; el resto son del horario previsto. Direcciones de CartoCiudad (IGN) y Photon, © colaboradores de OpenStreetMap. Consulta oficial: <a href="https://www.metrovalencia.es/es/consulta-estaciones/">web de Metrovalencia</a>. <a href="privacidad.html">Privacidad</a>.</p>
+</main>
+<nav aria-label="Secciones"><a href="#/">Paradas</a><a href="#/ir">Trayectos</a><a href="#/cerca">Cerca de mí</a></nav>
+<script type="module" src="app.js"></script>
+</body>
+</html>

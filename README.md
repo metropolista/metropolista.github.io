@@ -1,0 +1,21 @@
+# Metropolista
+
+Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a destino. Página estática, sin compilación; solo los retrasos del metro pasan por una función en Vercel. No es una app oficial.
+
+- Horarios: GTFS oficiales de Metrovalencia y de la EMT (datos abiertos de València), convertidos en `horarios/` por `scripts/horarios.py`, que también genera `network.js`. Un flujo de GitHub Actions los contrasta con la fuente cada noche, publica los cambios y falla (GitHub avisa por correo) si una fuente no responde o caduca. Si falta, se usan las próximas salidas del Geoportal.
+- Listado de paradas: el de los mismos GTFS (`horarios/<red>/paradas.json`).
+- Llegadas de bus: el servicio que usa la web de la EMT, sin documentación oficial; puede cambiar sin aviso.
+- Retrasos de metro: la web de Metrovalencia, a través de `api/metro.mjs`, desplegado en Vercel (proyecto `metropolista-app`). Si falla, se muestra el horario previsto.
+- Sin cobertura (`sw.js`): copia de lo que se usa y del horario de las favoritas. Manda siempre la red; no hace falta cambiar nada al publicar una versión.
+- Zona del billete (`zones.js`): zona de cada estación del GTFS de Metrovalencia y reglas de su web. Si falta un dato, no se muestra nada. `scripts/tarifas.py` compara a diario las reglas y tarifas oficiales con las revisadas y avisa si cambian.
+- Plano (`plano.js`, `#/plano`): dibujo propio, no el oficial. Si Metrovalencia abre una estación hay que colocarla ahí a mano; mientras tanto, no sale en el plano.
+- Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
+- Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.
+- Mapa de "Cerca de mí" (`near.js`): teselas de OpenFreeMap con MapLibre GL, incluido en `vendor/maplibre/` y cargado solo al abrir el mapa.
+- Claves y datos personales (`scripts/revisar.py`): se buscan antes de cada push (`git config core.hooksPath .githooks`), otra vez en GitHub y antes de publicar los horarios de cada noche. Si aparece algo, no se sube.
+
+Las favoritas se guardan solo en cada dispositivo. Para probarla: `python3 -m http.server` y abrir `http://localhost:8000`.
+
+`api/mcp.mjs` es un conector MCP para preguntar desde Claude y otras apps de IA: `https://metropolista-app.vercel.app/api/mcp`, sin inicio de sesión y con un límite de consultas por minuto. Lo que se guarda y se envía está en `privacidad.html`: actualízalo si cambia. Usa los mismos módulos que la app y devuelve enlaces `#/ir/<origen>/<destino>/<medio>` `#/parada/<red>/<código>` y `#/favoritas/<red>:<código>,…`. La EMT no responde a Vercel, así que ahí el bus sale con horario previsto.
+
+`network.js` contiene el orden de las estaciones y los minutos entre ellas. Las combinaciones de solo metro las calcula `planner.js`; las de solo bus, el planificador de la EMT; y las que mezclan metro y bus, `combine.js` con todos los viajes del día (`horarios/<red>/viajes-*.json`). `combine.js` también sustituye al planificador de la EMT si no da resultados.

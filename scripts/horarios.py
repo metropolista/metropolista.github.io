@@ -1,0 +1,174 @@
+"""Convierte los GTFS oficiales de Metrovalencia y la EMT en ficheros pequeños por parada.
+
+Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip]
+Sin argumentos descarga los dos. Si uno falla, conserva sus ficheros anteriores,
+actualiza el otro y termina con error para que GitHub avise.
+"""
+import collections, csv, datetime, hashlib, io, json, pathlib, shutil, sys, urllib.request, zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c6367ecf351/resource/c81b69e6-c082-44dc-acc6-66fc417b4e66/download/google_transit.zip'
+# red: (dirección, mínimo de paradas para darlo por bueno)
+FEEDS = {
+    'metro': ('https://www.metrovalencia.es/google_transit_feed/google_transit.zip', 100),
+    'bus': (OPENDATA, 800),
+}
+WEEK = 'monday tuesday wednesday thursday friday saturday sunday'.split()
+
+
+def dump(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), 'utf-8')
+
+
+def day(text):
+    return datetime.datetime.strptime(text.strip(), '%Y%m%d').date()
+
+
+def convert(net, data, min_stops):
+    z = zipfile.ZipFile(io.BytesIO(data))
+
+    def rows(name):
+        with z.open(name) as f:
+            yield from csv.DictReader(io.TextIOWrapper(f, 'utf-8-sig'), skipinitialspace=True)
+
+    active = collections.defaultdict(set)
+    if 'calendar.txt' in z.namelist():
+        for c in rows('calendar.txt'):
+            d, end = day(c['start_date']), day(c['end_date'])
+            while d <= end:
+                if c[WEEK[d.weekday()]].strip() == '1':
+                    active[d].add(c['service_id'])
+                d += datetime.timedelta(1)
+    if 'calendar_dates.txt' in z.namelist():
+        for c in rows('calendar_dates.txt'):
+            (active[day(c['date'])].add if c['exception_type'].strip() == '1' else active[day(c['date'])].discard)(c['service_id'])
+
+    today = datetime.date.today()
+    first = today - datetime.timedelta(today.weekday() + 7)  # por semanas, para no cambiar ficheros a diario
+    days = {d: frozenset(s) for d, s in active.items() if s and d >= first}
+    line = {r['route_id']: r['route_short_name'].strip() for r in rows('routes.txt')}
+    trips = {t['trip_id']: t for t in rows('trips.txt')}
+    stop_rows = {s['stop_id']: s for s in rows('stops.txt')}
+    name = {i: s['stop_name'].strip() for i, s in stop_rows.items()}
+
+    calls = collections.defaultdict(list)
+    for s in rows('stop_times.txt'):
+        h, m, _s = map(int, s['departure_time'].split(':'))
+        calls[s['trip_id']].append((int(s['stop_sequence']), s['stop_id'], h * 60 + m))
+    by_service = collections.defaultdict(lambda: collections.defaultdict(set))
+    for trip, stops in calls.items():
+        stops.sort()
+        t = trips[trip]
+        end = name[stops[-1][1]] if net == 'metro' else t['trip_headsign'].strip() or name[stops[-1][1]]
+        for _, stop, at in stops[:-1]:  # en la última parada nadie sube
+            by_service[stop][t['service_id']].add((line[t['route_id']], end, at))
+
+    if today not in days or len(by_service) < min_stops:
+        raise ValueError(f'GTFS sospechoso: {len(days)} días, {len(by_service)} paradas, hoy {"sí" if today in days else "no"} incluido')
+
+    # Cada tipo de día se llama con una huella de sus viajes: no depende del orden ni de la semana, y un
+    # fichero de otra versión no encaja en vez de dar las horas de otro día.
+    content = collections.defaultdict(list)
+    for trip, stops in calls.items():
+        t = trips[trip]
+        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops]))
+    kinds = {}
+    for s in dict.fromkeys(days[d] for d in sorted(days)):
+        runs = sorted(json.dumps(r, ensure_ascii=False) for service in s for r in content[service])
+        kinds[s] = 'd' + hashlib.sha256('\n'.join(runs).encode()).hexdigest()[:10]
+    if len(set(kinds.values())) < len({tuple(sorted(json.dumps(r) for x in s for r in content[x])) for s in kinds}):
+        raise ValueError('dos tipos de día con la misma huella')
+    out = ROOT / 'horarios' / net
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    dump(out / 'dias.json', {'days': {str(d): kinds[days[d]] for d in sorted(days)}})
+    for stop, services in by_service.items():
+        dest, lists, seen, by_day = {}, [], {}, {}
+        for kind, i in kinds.items():
+            groups = collections.defaultdict(list)
+            for l, d, at in sorted(set().union(*(services.get(s, ()) for s in kind))):
+                groups[l, d].append(at)
+            # [línea, destino, primer minuto, diferencias...]
+            packed = [[l, dest.setdefault(d, len(dest)), *(b - a for a, b in zip([0, *t], t))] for (l, d), t in groups.items()]
+            k = json.dumps(packed)
+            if k not in seen:
+                seen[k] = len(lists)
+                lists.append(packed)
+            by_day[i] = seen[k]
+        dump(out / f'{stop}.json', {'dest': list(dest), 'lists': lists, 'byDay': by_day})
+    if net == 'metro':
+        network(calls, trips, line)
+    # [código, nombre, líneas, latitud, longitud] y, en el metro, la zona tarifaria: A, B, 'A B' (solape) o + (aeropuerto)
+    zone = {i: (s.get('zone_id') or '').strip() for i, s in stop_rows.items()}
+    if net == 'metro' and not {zone[i] for i in by_service} <= {'A', 'B', 'A B', '+'}:
+        raise ValueError(f'zonas desconocidas: {sorted({zone[i] for i in by_service})}')
+    dump(out / 'paradas.json', [[i, name[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
+                                 round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([zone[i]] if net == 'metro' else [])] for i, s in sorted(by_service.items())])
+    journeys(out, kinds, calls, trips, line, name, net)
+    print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
+    if max(days) < today + datetime.timedelta(4):
+        raise ValueError(f'el horario publicado acaba el {max(days)}')
+
+
+def journeys(out, kinds, calls, trips, line, name, net):
+    """Todos los viajes de cada tipo de día, para combinar metro y bus.
+
+    { stops: [ids], dest: [nombres], routes: [[línea, destino, [paradas], [recorridos], [viajes]], ...] }
+    recorrido: minutos entre paradas; viaje: hora de salida (diferencia con la anterior), recorrido.
+    """
+    by_service = collections.defaultdict(list)
+    for trip in calls:
+        by_service[trips[trip]['service_id']].append(trip)
+    for kind, i in kinds.items():
+        stops, dest, routes = {}, {}, collections.defaultdict(set)
+        for service in sorted(kind):  # orden fijo, para no cambiar ficheros sin motivo
+            for trip in by_service.get(service, ()):
+                run = calls[trip]
+                end = name[run[-1][1]] if net == 'metro' else trips[trip]['trip_headsign'].strip() or name[run[-1][1]]
+                ids = tuple(stops.setdefault(s, len(stops)) for _, s, _ in run)
+                times = [t for _, _, t in run]
+                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids].add((times[0], tuple(b - a for a, b in zip(times, times[1:]))))
+        packed = []
+        for (l, d, ids), runs in sorted(routes.items()):
+            shapes, list_, before = {}, [], 0
+            for start, hops in sorted(runs):
+                list_ += [start - before, shapes.setdefault(hops, len(shapes))]
+                before = start
+            packed.append([l, d, ids, list(shapes), list_])
+        dump(out / f'viajes-{i}.json', {'stops': list(stops), 'dest': list(dest), 'routes': packed})
+
+
+def network(calls, trips, line):
+    """Orden de estaciones y minutos entre ellas, para calcular combinaciones."""
+    runs, hops = collections.Counter(), collections.defaultdict(collections.Counter)
+    for trip, stops in calls.items():
+        runs[line[trips[trip]['route_id']], ' '.join(s for _, s, _ in stops)] += 1
+        for (_, a, t), (_, b, u) in zip(stops, stops[1:]):
+            hops[f'{a}-{b}'][u - t] += 1
+    kept = []
+    for l, seq in sorted(runs, key=lambda r: (-len(r[1]), r)):
+        if not any(l == k and f' {seq} ' in f' {s} ' for k, s in kept):
+            kept.append((l, seq))
+    kept.sort(key=lambda r: (int(r[0]), r[1]))
+    text = '// Generado por scripts/horarios.py con el GTFS de Metrovalencia. No editar a mano.\n// [línea, estaciones en el sentido de la marcha]\n'
+    text += 'export const PATTERNS = ' + json.dumps(kept, indent=0) + ';\n'
+    text += 'export const HOPS = ' + json.dumps({k: min(c, key=lambda m: (-c[m], m)) for k, c in sorted(hops.items())}, indent=0) + ';\n'
+    (ROOT / 'network.js').write_text(text, 'utf-8')
+
+
+def main():
+    files = dict(a.split('=', 1) for a in sys.argv[1:])
+    failed = False
+    for net, (url, min_stops) in FEEDS.items():
+        if files and net not in files:
+            continue
+        try:
+            data = pathlib.Path(files[net]).read_bytes() if files else urllib.request.urlopen(url, timeout=90).read()
+            convert(net, data, min_stops)
+        except Exception as e:  # una red caída no debe impedir actualizar la otra
+            failed = True
+            print(f'ERROR en {net}: {e}', file=sys.stderr)
+    sys.exit(failed)
+
+
+main()

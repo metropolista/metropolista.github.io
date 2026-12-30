@@ -1,0 +1,7 @@
+#!/bin/sh
+# Se activa una vez en cada copia: git config core.hooksPath .githooks
+zero=$(git hash-object --stdin </dev/null | tr '0-9a-f' '0')
+while read -r _ sha _ _; do
+  [ "$sha" = "$zero" ] && continue
+  python3 "$(git rev-parse --show-toplevel)/scripts/revisar.py" "$sha" --not --remotes="$1" || exit 1
+done
