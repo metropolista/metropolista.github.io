@@ -1,6 +1,6 @@
 import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
-// Lista para ordenar las favoritas arrastrando: al momento desde el asa, o manteniendo pulsada la fila.
+// Lista para ordenar las favoritas, o los lugares, arrastrando: al momento desde el asa, o manteniendo pulsada la fila.
 const el = (tag, cls, ...kids) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
@@ -10,9 +10,9 @@ const el = (tag, cls, ...kids) => {
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
 
 /** `onChange` recibe la lista en su nuevo orden cada vez que se suelta una. */
-export function openOrder({ favs, describe, onChange }) {
+export function openOrder({ favs, describe, onChange, title = tr`Ordenar paradas`, help = tr`Arrastra cada parada a su sitio.` }) {
   const dialog = el('dialog', 'days order');
-  dialog.setAttribute('aria-label', tr`Ordenar paradas`);
+  dialog.setAttribute('aria-label', title);
   const list = el('ul');
   const items = new Map();
   const save = () => onChange([...list.children].map((li) => items.get(li)));
@@ -86,7 +86,7 @@ export function openOrder({ favs, describe, onChange }) {
   const done = el('button', 'main', tr`Listo`);
   done.type = 'button';
   done.onclick = () => dialog.close();
-  dialog.append(el('h2', '', tr`Ordenar paradas`), el('p', 'muted', tr`Arrastra cada parada a su sitio.`), list, done);
+  dialog.append(el('h2', '', title), el('p', 'muted', help), list, done);
   closeOutside(dialog);
   // En la ventana y no en la fila: al cambiarla de sitio deja de recibir los avisos del dedo.
   const off = new AbortController();

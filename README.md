@@ -17,7 +17,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Letra del nombre: Righteous, incluida en `vendor/righteous/` con su licencia (SIL OFL). Solo se usa en la cabecera y la portada.
 - Claves y datos personales (`scripts/revisar.py`): se buscan antes de cada push (`git config core.hooksPath .githooks`), otra vez en GitHub y antes de publicar los horarios de cada noche. Si aparece algo, no se sube.
 
-Las favoritas se guardan solo en cada dispositivo. Para probarla: `python3 -m http.server` y abrir `http://localhost:8000`.
+Las favoritas y los lugares con nombre (`lugares.js`, cinco como mucho) se guardan solo en cada dispositivo. Para probarla: `python3 -m http.server` y abrir `http://localhost:8000`.
 
 `api/mcp.mjs` es un conector MCP para preguntar desde Claude y otras apps de IA: `https://metropolista-app.vercel.app/api/mcp`, sin inicio de sesión y con un límite de consultas por minuto. Lo que se guarda y se envía está en `privacidad.html`: actualízalo si cambia. Usa los mismos módulos que la app y devuelve enlaces `#/ir/<origen>/<destino>/<medio>` `#/parada/<red>/<código>` y `#/favoritas/<red>:<código>,…`. La EMT no responde a Vercel, así que ahí el bus sale con horario previsto.
 

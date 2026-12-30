@@ -215,6 +215,12 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
   }
 
   return {
+    /** Un lugar guardado ha cambiado de nombre o de sitio. */
+    moved(old, now) {
+      if (goal && key(goal) === key(old)) { goal = now; $('#goal').value = now.name; } else if (from && key(from) === key(old)) { from = now; $('#hereName').textContent = now.name; } else return;
+      open = null;
+      if (!$('#near').hidden) compute(true);
+    },
     /** `place`: punto de partida que llega en un enlace. */
     async show(place) {
       if (place) { setFrom(place); return; }

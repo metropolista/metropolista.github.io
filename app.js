@@ -17,6 +17,7 @@ import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { tr, lang } from './i18n.js';
 import { openSettings, setTheme } from './ajustes.js';
+import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
 const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
@@ -425,7 +426,19 @@ function star(s) {
   paint();
   return b;
 }
-/** Con `places` también busca calles y lugares, y al entrar ofrece tu ubicación y tus favoritas (salvo en el buscador de inicio, «home»). */
+/** Estrella de una dirección: la guarda en «Mis lugares» con un nombre o, si ya está, deja cambiarlo. */
+function placeStar(name, id, locate, onSave) {
+  const old = savedAt(id);
+  const b = btn('', async () => {
+    b.disabled = true;
+    try { const at = await locate(); openPlace({ old: savedAt(at.id), at, onSave }); } catch { /* lo dice la fila */ }
+    b.disabled = false;
+  }, 'star', old ? tr`Cambiar ${old.name}` : tr`Guardar ${name} en mis lugares`);
+  b.setAttribute('aria-pressed', !!old);
+  b.innerHTML = STAR;
+  return b;
+}
+/** Con `places` también busca calles y lugares, y al entrar ofrece tus lugares, tu ubicación y tus favoritas (salvo en el buscador de inicio, «home»). */
 function finder(input, onPick, onEdit = () => {}, places = false) {
   const out = input.closest('.field').querySelector('.results');
   const option = (s) => {
@@ -435,22 +448,32 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   };
   const say = (text) => el('li', '', el('p', 'muted', text));
   /** Sitio cuya posición hay que averiguar antes de elegirlo. */
-  const pending = (name, detail, locate) => {
+  const pending = (name, detail, locate, found) => {
     const text = el('div', 'muted', detail);
-    const b = btn('', async () => {
+    const find = async () => {
       text.textContent = tr`Buscando…`;
-      try { const p = await locate(); out.hidden = true; onPick(p); } catch (e) { text.textContent = e.message.length > 25 ? e.message : tr`No se ha podido situar. Prueba con otra dirección.`; }
-    });
+      try { const p = await locate(); text.textContent = detail; return p; } catch (e) { text.textContent = e.message.length > 25 ? e.message : tr`No se ha podido situar. Prueba con otra dirección.`; throw e; }
+    };
+    const b = btn('', () => find().then(pick, () => {}));
     b.append(el('strong', '', name), text, ...(places === 'home' ? [el('span', 'nearby', tr`Ver paradas cerca`)] : []));
+    if (!found) return el('li', '', b);
+    // Al guardarla desde un origen o un destino, queda además puesta; en el buscador de paradas solo se guarda.
+    const id = found.at && `${found.at.lat.toFixed(6)},${found.at.lon.toFixed(6)}`;
+    return el('li', 'starred', b, placeStar(name, id, find, places === 'home' ? () => show() : pick));
+  };
+  const pick = (p) => { out.hidden = true; onPick(p); };
+  const mine = (p) => {
+    const b = btn('', () => pick(p));
+    b.append(el('strong', '', p.name), el('div', 'muted', p.detail));
     return el('li', '', b);
   };
   const offer = () => {
     if (!places || places === 'home') { out.hidden = true; return; }
-    out.replaceChildren(...(input.id === 'goal' ? [] : [pending(tr`Mi ubicación`, tr`Usa el GPS del móvil`, whereAmI)]), ...(favs.length ? [say(tr`Tus favoritas`), ...favs.map(option)] : []));
+    out.replaceChildren(el('li', '', placeChips(pick)), ...(input.id === 'goal' ? [] : [pending(tr`Mi ubicación`, tr`Usa el GPS del móvil`, whereAmI)]), ...(favs.length ? [say(tr`Tus favoritas`), ...favs.map(option)] : []));
     out.hidden = !out.children.length;
   };
   const search = placeSearch(
-    (found) => { out.querySelector('.wait')?.replaceWith(...(found.length ? [say(tr`Calles y lugares`), ...found.map((p) => pending(p.name, p.detail, () => toPlace(p)))] : [])); if (!out.children.length) out.append(say(tr`No se encuentra. Prueba a añadir el municipio.`)); },
+    (found) => { out.querySelector('.wait')?.replaceWith(...(found.length ? [say(tr`Calles y lugares`), ...found.map((p) => pending(p.name, p.detail, () => toPlace(p), p))] : [])); if (!out.children.length) out.append(say(tr`No se encuentra. Prueba a añadir el municipio.`)); },
     () => { out.querySelector('.wait')?.replaceWith(say(tr`El buscador de direcciones no responde.`)); },
   );
   const show = (all) => {
@@ -458,7 +481,7 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
     const hits = stops.length ? matches(input.value) : [];
     const enough = input.value.trim().length >= 4;
     const max = places === 'home' ? (enough && !all ? 5 : 40) : places ? 5 : 20;
-    const items = hits.slice(0, max).map(option);
+    const items = [...(places ? matchPlaces(input.value).map(mine) : []), ...hits.slice(0, max).map(option)];
     if (!hits.length && !places) items.push(el('li', '', el('p', 'muted', stops.length ? tr`No hay paradas con ese texto.` : tr`El listado de paradas se está cargando.`)));
     if (hits.length > 20 && !places) items.push(el('li', '', el('p', 'muted', tr`Se muestran 20 de ${hits.length}. Escribe algo más para afinar.`)));
     if (places) {
@@ -475,7 +498,7 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   document.addEventListener('pointerdown', (e) => { if (!field.contains(e.target)) out.hidden = true; });
   field.addEventListener('focusout', (e) => { if (e.relatedTarget && !field.contains(e.relatedTarget)) out.hidden = true; });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') out.querySelector('button')?.click();
+    if (e.key === 'Enter') out.querySelector('button:not(.placeChip)')?.click();
     if (e.key === 'Escape') out.hidden = true;
   });
 }
@@ -716,6 +739,18 @@ async function calculate() {
 
 /* Cerca de mí */
 const near = createNear({ $, el, btn, finder, describe, planCard, walkMark: onFootMark, clock, inMinutes, getStops: () => stops });
+
+/* Un lugar guardado que cambia de nombre o de dirección cambia también en los trayectos que lo usan */
+onPlaceChange((old, now) => {
+  const swap = (s) => (s && !s.here && key(s) === key(old) ? now : s);
+  usuals = usuals.map((u) => ({ ...u, from: swap(u.from), to: swap(u.to) }));
+  ranked = null;
+  if (usuals.length) store(USUALS_KEY, usuals);
+  for (const end of ['from', 'to']) if (trip[end]) trip[end] = swap(trip[end]);
+  saveTrip();
+  near.moved(old, now);
+  if (view === 'trip') { renderUsual(); renderTrip(); }
+});
 
 /* Trayecto en marcha */
 const follow = createFollow({ $, el, btn, badge, onChange: () => ongoing() });

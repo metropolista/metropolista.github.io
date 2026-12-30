@@ -1,6 +1,7 @@
 // Ajustes: la rueda de la cabecera. Para añadir una opción, otra entrada en `options`.
 import { closeOutside } from './dialog.js';
 import { shown } from './access.js';
+import { placesSection } from './lugares.js';
 import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
@@ -64,7 +65,7 @@ export function openSettings() {
   close.type = 'button';
   close.textContent = tr`Cerrar`;
   close.onclick = () => dialog.close();
-  dialog.append(...options().flatMap(section), close);
+  dialog.append(placesSection(), ...options().flatMap(section), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
