@@ -2,9 +2,10 @@
 
 - Web de Metrovalencia: qué estaciones tienen plataforma entre andén y tren.
 - OpenStreetMap: dónde están en la calle las bocas y los ascensores (Metrovalencia no lo publica).
+Si una fuente no responde se conserva el fichero anterior, y solo es un error si lleva MAX_AGE días sin contrastarse.
 Lo que no consta en la fuente se queda sin dato: nunca se supone que algo es accesible.
 """
-import collections, html, json, math, pathlib, re, sys, time, unicodedata, urllib.parse, urllib.request
+import collections, datetime, html, json, math, pathlib, re, sys, time, unicodedata, urllib.parse, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = 'https://www.metrovalencia.es/es/accesibilidad/'
@@ -16,19 +17,28 @@ ALIAS = {'aragon': 'arago', 'rosas': 'roses'}  # la web escribe así Aragó y Ro
 TRAM = {'4', '6', '8', '10'}
 
 
-def get(url, data=None):
+MAX_AGE = 7
+OUT = ROOT / 'accesos.json'
+
+
+class Down(Exception):
+    """Una fuente no responde, que no es lo mismo que haber cambiado."""
+
+
+def get(url, data=None, wait=30):
     req = urllib.request.Request(url, data, {'User-Agent': 'metropolista'})
-    return urllib.request.urlopen(req, timeout=90).read().decode('utf-8')
+    return urllib.request.urlopen(req, timeout=wait).read().decode('utf-8')
 
 
-def overpass(query):
-    for url in OVERPASS:
+def first(urls, data=None, wait=30):
+    """La primera respuesta, probando en orden."""
+    for url in urls:
         try:
-            return get(url, urllib.parse.urlencode({'data': query}).encode())
+            return get(url, data, wait)
         except OSError as e:
             print(url, e, file=sys.stderr)
             time.sleep(5)
-    raise SystemExit('OpenStreetMap no responde; se conserva accesos.json')
+    raise Down(urls[0])
 
 
 def plain(s):
@@ -50,12 +60,12 @@ def street(lat, lon):
         name = re.sub(r'\b[XVI]+i+\b', lambda m: m[0].upper(), name)
         return f"{kind} {name}{', ' + str(a['portalNumber']) if a.get('portalNumber') else ''}".strip()
     except (OSError, ValueError, KeyError):
-        return ''
+        return None
 
 
-def main():
+def update(old):
     stops = json.loads((ROOT / 'horarios/metro/paradas.json').read_text('utf-8'))
-    text = html.unescape(re.sub(r'<[^>]+>', '\n', get(WEB)))
+    text = html.unescape(re.sub(r'<[^>]+>', '\n', first([WEB] * 3)))
     if 'Todas las estaciones y paradas de la red disponen de recorrido adaptado' not in text:
         raise SystemExit(f'Ha cambiado el texto de accesibilidad de {WEB}')
     part = text[text.index('disponen de plataforma son:'):text.index('Para las estaciones que no disponen de rampa')]
@@ -63,10 +73,11 @@ def main():
     names = {ALIAS.get(n, n) for n in names}
     lost = names - {plain(s[1]) for s in stops}
     query = f'[out:json][timeout:80];(node["railway"="subway_entrance"]({BOX});node["highway"="elevator"]({BOX});way["highway"="elevator"]({BOX}););out center tags;'
-    found = json.loads(sys.stdin.read() if '--stdin' in sys.argv else overpass(query))['elements']
+    found = json.loads(sys.stdin.read() if '--stdin' in sys.argv else first(OVERPASS, urllib.parse.urlencode({'data': query}).encode(), 90))['elements']
     if len(found) < 100:
         raise SystemExit('OpenStreetMap ha devuelto muy pocos accesos')
     doors = collections.defaultdict(list)
+    known = {(d[0], d[1]): d[3] for v in old.values() if isinstance(v, dict) for d in v['doors']}
     for e in found:
         at, t = e.get('center', e), e.get('tags', {})
         lift = t.get('highway') == 'elevator'
@@ -82,7 +93,8 @@ def main():
         name = t.get('name', '')
         if plain(name) in ('', plain(s[1])) or name.startswith('Ascensor de l'):
             name = street(at['lat'], at['lon']) if lift or t.get('wheelchair') == 'yes' else ''
-            name = name and f'Junto a {name}'
+            # Si CartoCiudad no responde, el nombre que ya tenía.
+            name = known.get((round(at['lat'], 6), round(at['lon'], 6)), '') if name is None else name and f'Junto a {name}'
         name = re.sub(r'^Ascensor ', '', name)
         # lift: con ascensor; maybe: ascensor sin confirmar; ramp: acceso adaptado sin ascensor; stairs: sin acceso adaptado; '': no consta
         kind = ('lift' if sure else 'maybe') if lift else {'yes': 'ramp', 'designated': 'ramp', 'no': 'stairs'}.get(t.get('wheelchair'), '')
@@ -91,10 +103,28 @@ def main():
     for s in stops:
         kind = 'tram' if set(s[2]) <= TRAM else 'yes' if plain(s[1]) in names else '' if lost and plain(s[1]).startswith(tuple(l[:8] for l in lost)) else 'no'
         out[s[0]] = {'platform': kind, 'doors': sorted(doors[s[0]])}
-    (ROOT / 'accesos.json').write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')) + '\n', 'utf-8')
-    print(len(out), 'estaciones;', sum(any(d[2] == 'lift' for d in v['doors']) for v in out.values()), 'con ascensor situado;',
-          sum(bool(v['doors']) for v in out.values()), 'con algún acceso; nombres sin casar:', lost,
-          collections.Counter(v['platform'] for v in out.values()))
+    # La fecha se renueva cada dos días si no cambia nada más, para no publicar a diario.
+    same = {k: v for k, v in old.items() if k != 'contrastado'} == out
+    out['contrastado'] = old['contrastado'] if same and age(old) < 2 else str(datetime.date.today())
+    OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')) + '\n', 'utf-8')
+    rows = [v for v in out.values() if isinstance(v, dict)]
+    print(len(rows), 'estaciones;', sum(any(d[2] == 'lift' for d in v['doors']) for v in rows), 'con ascensor situado;',
+          sum(bool(v['doors']) for v in rows), 'con algún acceso; nombres sin casar:', lost, collections.Counter(v['platform'] for v in rows))
+
+
+def age(old):
+    """Días desde el último contraste."""
+    return (datetime.date.today() - datetime.date.fromisoformat(old.get('contrastado', '2000-01-01'))).days
+
+
+def main():
+    old = json.loads(OUT.read_text('utf-8')) if OUT.exists() else {}
+    try:
+        update(old)
+    except Down as e:
+        print(f'{e} no responde; se conserva accesos.json, contrastado hace {age(old)} días')
+        if age(old) >= MAX_AGE:
+            raise SystemExit(f'Van {age(old)} días sin poder contrastar la accesibilidad')
 
 
 main()
