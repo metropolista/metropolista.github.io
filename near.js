@@ -1,5 +1,5 @@
 // «Cerca de mí»: mapa con las paradas de alrededor, minutos andando y, si se pone un destino, a qué hora se llega desde cada una.
-import { metres, walkMinutes } from './planner.js';
+import { metres, walkMinutes, walkTo } from './planner.js';
 import { planByStop } from './combine.js';
 import { effort } from './cambios.js';
 import { whereAmI } from './places.js';
@@ -186,7 +186,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     if (!from || !stops.length) return;
     const near = (kind) => stops.filter((s) => s.kind === kind && Number.isFinite(s.lat))
       .map((s) => ({ s, m: from.kind === s.kind && from.id === s.id ? 0 : metres(from, s) })).filter((x) => x.m <= AROUND[kind].max)
-      .sort((a, b) => a.m - b.m).slice(0, AROUND[kind].count).map(({ s, m }) => ({ s, walk: Math.max(1, walkMinutes(m)), plan: null }));
+      .sort((a, b) => a.m - b.m).slice(0, AROUND[kind].count).map(({ s }) => ({ s, walk: walkTo(from, s), plan: null }));
     const next = [...near('metro'), ...near('bus')].sort((a, b) => a.walk - b.walk);
     if (!next.length) {
       rows = [];

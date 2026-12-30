@@ -29,5 +29,12 @@ for (const [pairs, street] of [[INSIDE, false], [OUTSIDE, true]]) for (const [a,
   if (plans.some(tight)) fail(where, 'cambio sin tiempo');
   if (plans.some((p, i) => i && effort(p) < effort(plans[i - 1]))) fail(where, 'desordenados');
 }
+// Del andén del aeropuerto a la terminal, 3 minutos en total y en los dos sentidos.
+const terminal = { kind: 'place', id: 't', name: 'Terminal', lat: 39.4915, lon: -0.4735 };
+for (const [a, b] of [[terminal, at('Colón')], [at('Colón'), terminal]]) {
+  const p = (await planCombined(a, b, stops, ['metro'], { now: { date, minute: 603 }, live: false }))[0];
+  const foot = p?.legs.filter((l) => l.mode === 'walk').reduce((t, l) => t + l.min, 0);
+  if (foot !== 3) fail(`${a.name} a ${b.name}`, foot, 'min andando');
+}
 console.log(bad ? `${bad} fallos` : 'Trayectos correctos');
 process.exit(bad ? 1 : 0);

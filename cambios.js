@@ -8,9 +8,11 @@
 export const WALKS = [['190', '71', 4], ['190', '108', 4], ['108', '71', 7], ['24', '108', 6]];
 
 // Estaciones bajo tierra, según los túneles de OpenStreetMap (30-12-2026). Una nueva se añade a mano.
-const UNDERGROUND = new Set('108 120 121 122 123 177 178 179 180 181 182 190 191 192 107 21 22 23 24 25 26 27 28 41 42 56 66 67 68 69 70 71 73 74 75 76 79'.split(' '));
+const UNDERGROUND = new Set('108 120 121 122 123 177 178 179 180 181 190 191 192 107 21 22 23 24 25 26 27 28 41 42 56 66 67 68 69 70 71 73 74 75 76 79'.split(' '));
 const STREET = { 67: ['4', '6'] }; // líneas que paran en la calle aunque la estación sea subterránea: los tranvías en Benimaclet
-const GATE = 3; // minutos entre la calle y el andén. Es una estimación: Metrovalencia no publica este dato
+export const GATE = 3; // minutos entre la calle y el andén. Es una estimación: Metrovalencia no publica este dato
+/** La estación del aeropuerto está dentro de la terminal: `min` cuenta todo, del andén a la terminal. Por eso no está en `UNDERGROUND`. */
+export const AIRPORT = { id: '182', min: 3, reach: 300, lat: 39.492367, lon: -0.474919 };
 /** Minutos para entrar o salir de una estación. */
 export const gate = (net, id, line) => (net === 'metro' && UNDERGROUND.has(id) && !STREET[id]?.includes(line) ? GATE : 0);
 

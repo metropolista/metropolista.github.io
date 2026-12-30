@@ -1,6 +1,7 @@
 // Búsqueda de calles, direcciones y lugares del área de València.
 // CartoCiudad (Instituto Geográfico Nacional) acierta más con los números de calle; Photon (OpenStreetMap), con los lugares por su nombre.
 import { metres } from './planner.js';
+import { AIRPORT } from './cambios.js';
 import { tr } from './i18n.js';
 
 const CARTO = 'https://www.cartociudad.es/geocoder/api/geocoder';
@@ -9,6 +10,8 @@ const CENTRE = { lat: 39.47, lon: -0.376 };
 const REACH = 45000; // metros desde el centro: hasta donde llega la red de metro
 const STREET = /^(calle|carrer|c\/|plaza|placa|pza|pl\.|avenida|avinguda|avda|av\.|paseo|passeig|gran via|camino|cami|ronda)(\s|$|(?<=[/.]))/;
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/** El aeropuerto, en la terminal: los buscadores lo sitúan en medio de la pista. */
+const landed = (at) => (metres(at, AIRPORT) < 1500 ? { lat: AIRPORT.lat, lon: AIRPORT.lon } : at);
 const inside = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && metres(CENTRE, p) < REACH;
 // CartoCiudad escribe las calles en mayúsculas.
 const pretty = (t) => t.replaceAll('"', "'").replace(/\p{Lu}{3,}/gu, (w) => w[0] + w.slice(1).toLowerCase()).replace(/(?<=[ '])(de|del|la|el|els|les|los|las|l|d|i|y)(?=[ '])/gi, (w) => w.toLowerCase());
@@ -103,7 +106,8 @@ async function carto(q) {
   // Los negocios vienen con su dirección entre corchetes; aquí estorban.
   return trusted(found).filter((a) => a.provinceCode === '46' && a.type in kind && !a.address.includes('['))
     .map((a) => ({ a, r: rank(a) })).sort((x, y) => x.r - y.r || (/\d/.test(q) ? kind[x.a.type] - kind[y.a.type] : 0)).map(({ a }) => {
-      const at = Number(a.lat) ? { lat: Number(a.lat), lon: Number(a.lng) } : null;
+      const spot = Number(a.lat) ? { lat: Number(a.lat), lon: Number(a.lng) } : null;
+      const at = spot && norm(a.tip_via).startsWith('aerodrom') ? landed(spot) : spot;
       const [name, ...rest] = pretty(a.address).split(/, | (?=\()/);
       return {
         name, detail: rest.join(', ').replace(/[()]/g, '') || a.muni || '', town: a.muni, at,
@@ -121,7 +125,8 @@ async function photon(q) {
   return features.filter((f) => !['bus_stop', 'platform', 'stop_position', 'station', 'tram_stop', 'subway_entrance'].includes(f.properties.osm_value)).map((f) => {
     const p = f.properties;
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
-    const at = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    const spot = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] };
+    const at = p.osm_value === 'aerodrome' ? landed(spot) : spot;
     return { name: p.name || street, detail: [p.name && street, p.city || p.town || p.county].filter(Boolean).join(', '), town: p.city || p.town, at, locate: async () => at };
   }).filter((p) => p.name && inside(p.at));
 }

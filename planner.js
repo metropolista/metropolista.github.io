@@ -1,6 +1,6 @@
 import { PATTERNS, HOPS } from './network.js';
 import { upcoming } from './timetable.js';
-import { WALKS, gate, changeMinutes, effort } from './cambios.js';
+import { WALKS, GATE, AIRPORT, gate, changeMinutes, effort } from './cambios.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, fetchBusPlans } from './sources.js';
 
 const routes = PATTERNS.map(([line, s]) => ({ line, stops: s.split(' ') }));
@@ -12,6 +12,13 @@ export function metres(a, b) {
   return Math.hypot(x, y);
 }
 export const walkMinutes = (m) => Math.ceil(m * 1.3 / 75); // 1,3: la calle no va en línea recta
+const RUNWAY = { lat: 39.48822, lon: -0.48132 }; // donde sitúan el aeropuerto los buscadores: hay favoritos guardados ahí
+/** Minutos andando entre un sitio y una parada, sin contar entrar en la estación (`gate`), salvo en el aeropuerto. */
+export function walkTo(place, stop) {
+  const m = metres(place, stop);
+  if (stop.kind !== 'metro' || stop.id !== AIRPORT.id) return Math.max(1, walkMinutes(m));
+  return m <= AIRPORT.reach || metres(place, RUNWAY) < 100 ? AIRPORT.min : walkMinutes(m) + GATE;
+}
 
 function rideMinutes(stops, i, j) {
   let t = 0;
@@ -124,10 +131,10 @@ export function nearStations(place, stops) {
     return [{ id: place.id, walk: 0 }, ...across];
   }
   return stops.filter((s) => s.kind === 'metro')
-    .map((s) => ({ id: s.id, m: metres(place, s) }))
+    .map((s) => ({ s, id: s.id, m: metres(place, s) }))
     .filter((s) => s.m <= MAX_WALK)
     .sort((a, b) => a.m - b.m).slice(0, 3)
-    .map((s) => ({ id: s.id, walk: walkMinutes(s.m) }));
+    .map((s) => ({ id: s.id, walk: walkTo(place, s.s) }));
 }
 
 /** Solo con las salidas de cada estación. Es el recurso para cuando no hay horario de todos los viajes; lo normal es `planCombined`. */

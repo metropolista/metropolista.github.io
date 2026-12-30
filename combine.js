@@ -2,7 +2,7 @@
 // Es el algoritmo RAPTOR: en cada vuelta se permite un viaje más y se guarda la hora más temprana de llegada a cada parada.
 import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
-import { metres, walkMinutes } from './planner.js';
+import { metres, walkTo } from './planner.js';
 import { WALKS, gate, changeMinutes, changeCost, burden, effort } from './cambios.js';
 import { tr } from './i18n.js';
 
@@ -45,8 +45,8 @@ function network(routes, stops) {
     serving.get(s).push([r, i]);
   }));
   const used = [...serving.keys()].filter((k) => byKey.has(k)).map((k) => [k, byKey.get(k)]);
-  const near = (place, max) => used.map(([k, s]) => [k, place.kind === s.kind && place.id === s.id ? 0 : metres(place, s)])
-    .filter(([k, m]) => m <= (max[k.split(':')[0]] ?? max)).map(([k, m]) => [k, m && Math.max(1, walkMinutes(m))]);
+  const near = (place, max) => used.map(([k, s]) => [k, place.kind === s.kind && place.id === s.id ? 0 : metres(place, s), s])
+    .filter(([k, m]) => m <= (max[k.split(':')[0]] ?? max)).map(([k, , s]) => [k, place.kind === s.kind && place.id === s.id ? 0 : walkTo(place, s)]);
   const around = new Map();
   const changes = (k) => {
     if (!around.has(k)) {
