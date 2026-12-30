@@ -72,7 +72,7 @@ const isStop = (s) => isObject(s) && ['metro', 'bus'].includes(s.kind) && typeof
 const isEnd = (s) => isStop(s) || (isObject(s) && s.kind === 'place' && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon));
 const listOf = (x, ok) => (Array.isArray(x) ? x.filter(ok) : []);
 let favs = listOf(load(FAV_KEY, null), isStop);
-const lines = load(LINES_KEY, {}); // líneas y destinos elegidos en cada parada
+const lines = [load(LINES_KEY, {})].find(isObject) ?? {}; // líneas y destinos elegidos en cada parada
 for (const k of Object.keys(lines)) if (!Array.isArray(lines[k]) || !lines[k].every((x) => typeof x === 'string')) delete lines[k];
 const trip = Object.fromEntries(Object.entries(load(TRIP_KEY, {})).filter(([k, v]) => (k === 'mode' ? MODES.includes(v) : ['from', 'to'].includes(k) && isEnd(v))));
 // «Mi ubicación» no se guarda: al volver a abrir la app ya no sería la misma.
