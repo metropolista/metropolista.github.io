@@ -2,6 +2,7 @@
 import { metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
+import { nameOf } from './calles.js';
 
 const LIMITS = { metro: { first: 3, more: 4, max: 2000 }, bus: { first: 4, more: 6, max: 800 } };
 
@@ -24,7 +25,7 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
   const chosen = new Map([...favs, ...proposed].map((s) => [key(s), s]));
   const dialog = el('dialog', 'days setup');
   dialog.setAttribute('aria-labelledby', 'setupTitle');
-  const title = el('h2', '', at?.here ? tr`Paradas cerca de ti` : at ? tr`Paradas cerca de ${at.name}` : tr`Paradas propuestas`);
+  const title = el('h2', '', at?.here ? tr`Paradas cerca de ti` : at ? tr`Paradas cerca de ${nameOf(at)}` : tr`Paradas propuestas`);
   title.id = 'setupTitle';
   const places = el('div', 'places');
   const save = button('', 'main', () => {

@@ -3,6 +3,7 @@ import { closeOutside } from './dialog.js';
 import { openOrder } from './order.js';
 import { placeSearch, toPlace, whereAmI } from './places.js';
 import { tr } from './i18n.js';
+import { street } from './calles.js';
 
 const KEY = 'lugares-v1';
 export const MAX = 5;
@@ -84,7 +85,7 @@ export function openPlace({ old = null, at = null, name = '', onSave = () => {},
   const title = old ? tr`Cambiar lugar` : tr`Guardar lugar`;
   dialog.setAttribute('aria-label', title);
   const where = el('input');
-  Object.assign(where, { id: 'placeWhere', type: 'search', autocomplete: 'off', placeholder: tr`Calle, número o lugar`, value: spot?.detail ?? '' });
+  Object.assign(where, { id: 'placeWhere', type: 'search', autocomplete: 'off', placeholder: tr`Calle, número o lugar`, value: street(spot?.detail) });
   const label = el('input');
   Object.assign(label, { id: 'placeName', type: 'text', autocomplete: 'off', maxLength: 24, placeholder: tr`Casa, trabajo, gimnasio…`, value: old?.name ?? name });
   const list = el('ul', 'results');
@@ -99,7 +100,7 @@ export function openPlace({ old = null, at = null, name = '', onSave = () => {},
   };
   const choose = (p) => {
     spot = { ...p, detail: address(p) };
-    where.value = spot.detail;
+    where.value = street(spot.detail);
     search(''); // si había una búsqueda a medias, ya no hace falta
     list.hidden = true;
     check();
@@ -109,12 +110,12 @@ export function openPlace({ old = null, at = null, name = '', onSave = () => {},
   const search = placeSearch((found) => {
     if (!found.length) { say(tr`No se encuentra. Prueba a añadir el municipio.`); return; }
     list.replaceChildren(...found.slice(0, 5).map((p) => {
-      const text = el('span', 'muted', p.detail);
+      const text = el('span', 'muted', street(p.detail));
       const b = button('', '', async () => {
         text.textContent = tr`Buscando…`;
         try { choose(await toPlace(p)); } catch { text.textContent = tr`No se ha podido situar. Prueba con otra dirección.`; }
       });
-      b.append(el('span', '', el('strong', '', p.name), text));
+      b.append(el('span', '', el('strong', '', street(p.name)), text));
       return el('li', '', b);
     }));
     list.hidden = false;
@@ -172,8 +173,8 @@ export function placesSection() {
         onSave: () => { removed = null; draw(); },
         onRemove: () => { removed = { list: saved, p }; keep(saved.filter((x) => x !== p)); draw(); },
       }));
-      b.setAttribute('aria-label', tr`Cambiar ${p.name}: ${p.detail}`);
-      b.append(icon(p.tag), el('span', 'placeText', el('strong', '', p.name), el('span', 'muted', p.detail)));
+      b.setAttribute('aria-label', tr`Cambiar ${p.name}: ${street(p.detail)}`);
+      b.append(icon(p.tag), el('span', 'placeText', el('strong', '', p.name), el('span', 'muted', street(p.detail))));
       return el('li', '', b);
     });
     const undo = removed && el('div', 'undo', el('span', '', tr`Has quitado ${removed.p.name}.`), button(tr`Deshacer`, '', () => { keep(removed.list); removed = null; draw(); }));
@@ -185,7 +186,7 @@ export function placesSection() {
       el('div', 'actions',
         saved.length < MAX ? button(tr`Añadir lugar`, '', () => openPlace({ onSave: () => { removed = null; draw(); } })) : null,
         saved.length > 1 ? button(tr`Ordenar`, '', () => openOrder({
-          favs: saved, describe: (p) => p.detail, title: tr`Ordenar lugares`, help: tr`Arrastra cada lugar a su sitio.`,
+          favs: saved, describe: (p) => street(p.detail), title: tr`Ordenar lugares`, help: tr`Arrastra cada lugar a su sitio.`,
           onChange: (list) => { removed = null; keep(list); draw(); },
         })) : null),
     ].filter(Boolean));

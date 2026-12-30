@@ -4,6 +4,7 @@ import { createCards } from './tarjetas.js';
 import { createGuide } from './chuleta.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API, loadStops, valenciaSeconds } from './sources.js';
 import { openSetup } from './setup.js';
+import { nameOf, street } from './calles.js';
 import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './places.js';
 import { createNear } from './near.js';
 import { addVoice } from './voz.js';
@@ -237,7 +238,7 @@ function usualStar(r) {
     box.hidden = false;
     clearTimeout(undoTimer);
     undoTimer = setTimeout(hide, 8000);
-  }, 'star', tr`Quitar de favoritos el trayecto de ${from.name} a ${to.name}`);
+  }, 'star', tr`Quitar de favoritos el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
   b.setAttribute('aria-pressed', 'true');
   b.innerHTML = $('#usualSet svg').outerHTML;
   return b;
@@ -245,11 +246,11 @@ function usualStar(r) {
 let undoTimer = 0;
 async function usualRow(r, run) {
   const [from, to] = endsOf(r);
-  const row = btn('', () => openUsual(r), 'usualRow', tr`Ver el trayecto de ${from.name} a ${to.name}`);
+  const row = btn('', () => openUsual(r), 'usualRow', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
   const lines = el('span', 'chain');
   const time = el('span', 'usualTime muted', '…');
   const names = el('span', 'usualNames');
-  names.append(el('strong', '', tr`A ${to.name}`), el('span', 'muted', tr`Desde ${from.name}`));
+  names.append(el('strong', '', tr`A ${nameOf(to)}`), el('span', 'muted', tr`Desde ${nameOf(from)}`));
   row.append(names, lines, time);
   const fill = async () => {
     const plans = await soonPlans(from, to, trip.mode).catch(() => []);
@@ -264,7 +265,7 @@ async function usualRow(r, run) {
     time.replaceChildren(el('strong', '', main), el('span', 'muted', walk ? tr`Sal ${under}` : tr`Sale ${under}`));
   };
   const item = el('div', 'usualItem');
-  item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${to.name} a ${from.name}`), usualStar(r));
+  item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r));
   return { row: item, fill };
 }
 async function renderMore(rest, run) {
@@ -315,8 +316,8 @@ async function renderUsual() {
   const [from, to] = endsOf(first);
   const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
   const then = el('div', 'muted');
-  const open = btn('', () => openUsual(first), 'usualOpen', tr`Ver el trayecto a ${to.name}`);
-  open.append(el('h2', '', tr`A ${to.name}`), el('div', 'muted', tr`Desde ${from.name}`), line, then);
+  const open = btn('', () => openUsual(first), 'usualOpen', tr`Ver el trayecto a ${nameOf(to)}`);
+  open.append(el('h2', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, then);
   const flip = btn('⇅', () => flipUsual(first), 'flip', tr`Cambiar el sentido`);
   const star = usualStar(first);
   const way = [trip.mode, key(from), key(to)].join(' ');
@@ -512,7 +513,7 @@ function placeStar(name, id, locate, onSave) {
     b.disabled = true;
     try { const at = await locate(); openPlace({ old: savedAt(at.id), at, onSave }); } catch { /* lo dice la fila */ }
     b.disabled = false;
-  }, 'star', old ? tr`Cambiar ${old.name}` : tr`Guardar ${name} en mis lugares`);
+  }, 'star', old ? tr`Cambiar ${old.name}` : tr`Guardar ${street(name)} en mis lugares`);
   b.setAttribute('aria-pressed', !!old);
   b.innerHTML = STAR;
   return b;
@@ -527,14 +528,15 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   };
   const say = (text) => el('li', '', el('p', 'muted', text));
   /** Sitio cuya posición hay que averiguar antes de elegirlo. */
-  const pending = (name, detail, locate, found) => {
+  const pending = (name, rawDetail, locate, found) => {
+    const detail = street(rawDetail);
     const text = el('div', 'muted', detail);
     const find = async () => {
       text.textContent = tr`Buscando…`;
       try { const p = await locate(); text.textContent = detail; return p; } catch (e) { text.textContent = e.message.length > 25 ? e.message : tr`No se ha podido situar. Prueba con otra dirección.`; throw e; }
     };
     const b = btn('', () => find().then(pick, () => {}));
-    b.append(el('strong', '', name), text, ...(places === 'home' ? [el('span', 'nearby', tr`Ver paradas cerca`)] : []));
+    b.append(el('strong', '', street(name)), text, ...(places === 'home' ? [el('span', 'nearby', tr`Ver paradas cerca`)] : []));
     if (!found) return el('li', '', b);
     // Al guardarla desde un origen o un destino, queda además puesta; en el buscador de paradas solo se guarda.
     const id = found.at && `${found.at.lat.toFixed(6)},${found.at.lon.toFixed(6)}`;
@@ -543,7 +545,7 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   const pick = (p) => { out.hidden = true; onPick(p); };
   const mine = (p) => {
     const b = btn('', () => pick(p));
-    b.append(el('strong', '', p.name), el('div', 'muted', p.detail));
+    b.append(el('strong', '', p.name), el('div', 'muted', street(p.detail)));
     return el('li', '', b);
   };
   const offer = () => {
@@ -686,7 +688,7 @@ function rideEnd(l, side) {
 }
 function step(l, target0, i, legs, origin, access) {
   if (l.mode === 'walk') {
-    const target = l.toName || (l.to ? stationName(l.to) : target0.name);
+    const target = l.toName && l.toName !== target0?.name ? l.toName : l.to ? stationName(l.to) : nameOf(target0);
     const where = /transit link|street/i.test(target) ? tr`la parada` : target;
     const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
     return el('li', '', tr`Anda ${l.min} min hasta ${where}`, l.inside ? el('span', 'muted', tr` (${l.inside} en la estación)`) : null, ' ', a && z ? walkLink(a, z, where, access) : null);
@@ -761,7 +763,7 @@ async function startTrip(b, p, from, to) {
   b.disabled = false;
 }
 function renderTrip() {
-  for (const end of ['from', 'to']) $(`#${end}`).value = trip[end]?.name ?? '';
+  for (const end of ['from', 'to']) $(`#${end}`).value = trip[end] ? nameOf(trip[end]) : '';
   $('#plans').replaceChildren();
   return calculate();
 }

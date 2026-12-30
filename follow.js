@@ -5,6 +5,7 @@ import { metres } from './planner.js';
 import { loadDoors } from './access.js';
 import { walkLink } from './maps.js';
 import { tr } from './i18n.js';
+import { street } from './calles.js';
 
 const KEY = 'trayecto-v1';
 const MIN = 60000;
@@ -17,6 +18,8 @@ const TRUST_TAP = MIN; // tras corregir a mano, el GPS espera un poco
  * `arr` y `dep`: hora prevista (ms). `wait`: no se sale antes de `dep`. `edge`: cómo se va al siguiente.
  * `rides` da las paradas de cada trayecto: [{ key, name, lat, lon, at }].
  */
+/** Nombre de un punto del recorrido: el de una dirección, en la lengua elegida. */
+const label = (n) => (n.key.startsWith('place:') ? street(n.name) : n.name);
 export function buildNodes(plan, from, to, rides) {
   const nodes = [];
   const place = (p, arr, wait) => ({ key: `${p.kind}:${p.id}`, name: p.name, lat: p.lat, lon: p.lon, arr, dep: arr, wait });
@@ -171,14 +174,16 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   /** Enlace a Maps del tramo a pie que empieza en el punto `j`. El primero y el que se está andando salen de donde esté la persona. */
   function mapsLink(j, now) {
     const [a, c] = [trip.nodes[j], trip.nodes[j + 1]].map((n) => { const [kind, id] = n.key.split(':'); return { ...n, kind, id }; });
-    return walkLink(j && !now ? a : null, c, c.name, trip.access, a);
+    return walkLink(j && !now ? a : null, c, label(trip.nodes[j + 1]), trip.access, a);
   }
+  /** A dónde va: el último punto, si es una dirección, se nombra en la lengua elegida. */
+  const headed = () => (trip.nodes.at(-1).key.startsWith('place:') ? street(trip.to) : trip.to);
   /** Lo que hay que hacer ahora. */
   function headline(p, est, now, sure) {
     const { nodes } = trip;
     const n = nodes[p.i];
     const last = nodes.length - 1;
-    if (p.i === last) return { title: sure ? tr`Has llegado` : tr`Ya deberías haber llegado`, text: n.name };
+    if (p.i === last) return { title: sure ? tr`Has llegado` : tr`Ya deberías haber llegado`, text: label(n) };
     let off = p.i + 1; // donde acaba este tramo
     while (off < last && nodes[off].edge === nodes[off - 1].edge) off++;
     while (off < last && nodes[off].edge.mode !== 'walk' && !nodes[off].wait) off++;
@@ -187,14 +192,14 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       const goal = nodes[p.i + 1];
       const wait = !p.f && now < est[p.i].dep;
       return {
-        title: wait ? tr`Sal ${minutes(est[p.i].dep - now)}` : tr`Camina hasta ${goal.name}`,
+        title: wait ? tr`Sal ${minutes(est[p.i].dep - now)}` : tr`Camina hasta ${label(goal)}`,
         text: goal.edge ? goal.edge.mode === 'bus' ? tr`El bus sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
       };
     }
-    if (!p.f && n.wait) return { title: tr`Espera en ${n.name}`, ride: e, text: now > n.dep + MIN ? tr`Debía salir a las ${hour(n.dep)}` : tr`Sale ${minutes(est[p.i].dep - now)}` };
+    if (!p.f && n.wait) return { title: tr`Espera en ${label(n)}`, ride: e, text: now > n.dep + MIN ? tr`Debía salir a las ${hour(n.dep)}` : tr`Sale ${minutes(est[p.i].dep - now)}` };
     const left = off - p.i;
-    if (left === 1) return { title: tr`Bájate en la próxima: ${nodes[off].name}`, ride: e, text: tr`Llega ${minutes(est[off].arr - now)}`, alert: off };
-    return { title: tr`Próxima: ${nodes[p.i + 1].name}`, ride: e, text: tr`Te bajas en ${nodes[off].name}, faltan ${left} paradas, ${hour(est[off].arr)}` };
+    if (left === 1) return { title: tr`Bájate en la próxima: ${label(nodes[off])}`, ride: e, text: tr`Llega ${minutes(est[off].arr - now)}`, alert: off };
+    return { title: tr`Próxima: ${label(nodes[p.i + 1])}`, ride: e, text: tr`Te bajas en ${label(nodes[off])}, faltan ${left} paradas, ${hour(est[off].arr)}` };
   }
   const sureNow = (now) => fix?.on && now - fix.at < FRESH && trip.by === 'gps';
   function trust(now) {
@@ -217,12 +222,12 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Dirección ${h.ride.dest}. ${h.text}` : h.text)),
       nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
       trust(now),
-      late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${nodes[late].name}.`) : null);
+      late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null);
     const list = el('ol', 'path', ...nodes.map((n, j) => {
       const e = n.edge;
       const state = j < p.i || (j === p.i && p.f) ? 'done' : j === p.i ? 'here' : '';
-      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', tr`Estoy en ${n.name}`);
-      b.append(el('span', '', n.name, n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Dirección ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', tr`Andando`) : null),
+      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', tr`Estoy en ${label(n)}`);
+      b.append(el('span', '', label(n), n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Dirección ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', tr`Andando`) : null),
         el('time', '', hour(n.wait ? est[j].dep : est[j].arr)));
       const li = el('li', `${state} ${e?.mode ?? ''}${n.wait || !e || e.mode === 'walk' || j === 0 ? ' key' : ''}`, b);
       if (e && e.mode !== 'walk') li.style.setProperty('--ride', getComputedStyle(lineColor(e)).backgroundColor);
@@ -238,7 +243,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     }
     const keep = document.activeElement?.closest('#follow .path') ? [...box.querySelectorAll('.path button')].indexOf(document.activeElement) : -1;
     box.replaceChildren(
-      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${trip.to}`), el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
+      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${headed()}`), el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
       card, list,
       el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`));
     if (keep >= 0) box.querySelectorAll('.path button')[keep]?.focus({ preventScroll: true });
@@ -252,7 +257,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   }
 
   return {
-    active: () => trip && { to: trip.to },
+    active: () => trip && { to: headed() },
     start(nodes, to, access = false) {
       halt();
       trip = { nodes, to, access, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };

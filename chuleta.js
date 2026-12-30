@@ -5,6 +5,7 @@ import { PLACED } from './plano.js';
 import { nearStations } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
+import { street } from './calles.js';
 
 const ASKED = 5;
 const shuffle = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
@@ -17,7 +18,7 @@ export function createGuide({ box, el, btn, badge, trips }) {
   const nameOf = (id) => stops.find((s) => s.kind === 'metro' && s.id === id)?.name ?? id;
 
   /** Estación de un extremo: la suya o, si es una dirección o una parada de bus, la más cercana. */
-  const station = (end) => (end.kind === 'metro' ? { id: end.id, name: nameOf(end.id) } : ((near) => near && { id: near.id, name: end.name, near: nameOf(near.id) })(nearStations(end, stops)[0]));
+  const station = (end) => (end.kind === 'metro' ? { id: end.id, name: nameOf(end.id) } : ((near) => near && { id: near.id, name: end.kind === 'place' ? street(end.name) : end.name, near: nameOf(near.id) })(nearStations(end, stops)[0]));
   const sign = (s, cls = '') => el('span', `sign ${cls}`, badge('metro', s.line), el('span', '', s.dest));
   /** Los mismos letreros juntos, con todas sus líneas: «3 9 Machado». */
   const joined = (list) => {

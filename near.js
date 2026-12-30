@@ -5,6 +5,7 @@ import { effort } from './cambios.js';
 import { whereAmI } from './places.js';
 import { locate as checkLocation, useLocation } from './ubicacion.js';
 import { tr, lang } from './i18n.js';
+import { nameOf } from './calles.js';
 
 const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 } }; // metros y paradas de cada red
 const TILES = 'https://tiles.openfreemap.org';
@@ -79,7 +80,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
   let open = null; // parada cuya ruta se está viendo
 
   const status = $('#nearStatus');
-  finder($('#goal'), (p) => { goal = p; $('#goal').value = p.name; open = null; compute(true); }, () => { if (goal) { goal = null; open = null; compute(true); } }, true);
+  finder($('#goal'), (p) => { goal = p; $('#goal').value = nameOf(p); open = null; compute(true); }, () => { if (goal) { goal = null; open = null; compute(true); } }, true);
   $('#goalClear').onclick = () => { $('#goal').value = ''; $('#goal').closest('.field').querySelector('.results').hidden = true; if (goal) { goal = null; open = null; compute(true); } };
   finder($('#here'), (p) => setFrom(p), () => {}, true);
   $('#hereShow').onclick = () => { $('#hereField').hidden = false; $('#here').focus(); };
@@ -90,7 +91,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     open = null;
     $('#hereField').hidden = true;
     $('#here').value = '';
-    $('#hereName').textContent = p.name;
+    $('#hereName').textContent = nameOf(p);
     compute(true);
   }
   async function locate() {
@@ -127,7 +128,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
   function placeMarkers() {
     markers.forEach((m) => m.remove());
     const me = el('div', 'me');
-    me.setAttribute('aria-label', from.name);
+    me.setAttribute('aria-label', nameOf(from));
     const best = bestRow();
     const taken = [];
     /** Lado de la parada en el que la etiqueta cabe sin tapar otra; con destino son pocas y anchas. */
@@ -206,7 +207,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
         const good = worthwhile(next);
         if (good.length) next.splice(0, next.length, ...good);
         const foot = walkMinutes(metres(from, goal));
-        status.textContent = `${good.length ? tr`Las mejores opciones para llegar a ${goal.name}.` : tr`No se han encontrado viajes a ${goal.name} ahora mismo.`}${foot <= 30 ? tr` Andando son unos ${foot} min.` : ''}`;
+        status.textContent = `${good.length ? tr`Las mejores opciones para llegar a ${nameOf(goal)}.` : tr`No se han encontrado viajes a ${nameOf(goal)} ahora mismo.`}${foot <= 30 ? tr` Andando son unos ${foot} min.` : ''}`;
       } catch { if (id !== run) return; status.textContent = tr`No se han podido calcular los viajes. Se reintentará solo.`; }
     } else status.textContent = tr`Toca una parada para ver sus salidas.`;
     open = open && next.find((r) => key(r.s) === key(open.s) && r.plan);
@@ -219,7 +220,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
   return {
     /** Un lugar guardado ha cambiado de nombre o de sitio. */
     moved(old, now) {
-      if (goal && key(goal) === key(old)) { goal = now; $('#goal').value = now.name; } else if (from && key(from) === key(old)) { from = now; $('#hereName').textContent = now.name; } else return;
+      if (goal && key(goal) === key(old)) { goal = now; $('#goal').value = nameOf(now); } else if (from && key(from) === key(old)) { from = now; $('#hereName').textContent = nameOf(now); } else return;
       open = null;
       if (!$('#near').hidden) compute(true);
     },
