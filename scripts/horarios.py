@@ -4,7 +4,7 @@ Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip]
 Sin argumentos descarga los dos. Si uno falla, conserva sus ficheros anteriores,
 actualiza el otro y termina con error para que GitHub avise.
 """
-import collections, csv, datetime, hashlib, io, json, pathlib, shutil, sys, urllib.request, zipfile
+import collections, csv, datetime, hashlib, io, json, pathlib, shutil, sys, time, urllib.request, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c6367ecf351/resource/c81b69e6-c082-44dc-acc6-66fc417b4e66/download/google_transit.zip'
@@ -156,6 +156,16 @@ def network(calls, trips, line):
     (ROOT / 'network.js').write_text(text, 'utf-8')
 
 
+def download(url, tries=3):
+    for left in reversed(range(tries)):  # los portales oficiales se cortan a ratos
+        try:
+            return urllib.request.urlopen(url, timeout=60).read()
+        except OSError:
+            if not left:
+                raise
+            time.sleep(60)
+
+
 def main():
     files = dict(a.split('=', 1) for a in sys.argv[1:])
     failed = False
@@ -163,7 +173,7 @@ def main():
         if files and net not in files:
             continue
         try:
-            data = pathlib.Path(files[net]).read_bytes() if files else urllib.request.urlopen(url, timeout=90).read()
+            data = pathlib.Path(files[net]).read_bytes() if files else download(url)
             convert(net, data, min_stops)
         except Exception as e:  # una red caída no debe impedir actualizar la otra
             failed = True
