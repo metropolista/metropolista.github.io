@@ -123,6 +123,22 @@ function tripsButton(open) {
   return b;
 }
 
+/** Ayuda para el viaje: el letrero de cada tren y el billete. Cierra los ajustes y abre su pantalla. */
+function helpButtons(close) {
+  const head = document.createElement('h2');
+  head.textContent = tr`Ayuda`;
+  const row = document.createElement('div');
+  row.className = 'helpLinks';
+  row.append(...[[tr`Qué tren coger`, '#/tren'], [tr`Qué billete necesitas`, '#/tarjetas']].map(([text, hash]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.onclick = () => { close(); location.hash = hash; };
+    return b;
+  }));
+  return [head, row];
+}
+
 export function openSettings({ update, trips }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
@@ -138,7 +154,7 @@ export function openSettings({ update, trips }) {
     if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
   };
   paint();
-  dialog.append(placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
+  dialog.append(...helpButtons(() => dialog.close()), placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

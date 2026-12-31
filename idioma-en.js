@@ -67,6 +67,7 @@ window.IDIOMA.texts = {
   "Aviso": "Alert",
   "Aviso sobre esta parada": "Alert for this stop",
   "Avisos:": "Alerts:",
+  "Ayuda": "Help",
   "Añadir 1 parada": "Add 1 stop",
   "Añadir a favoritas": "Add to favourites",
   "Añadir lugar": "Add place",

@@ -370,9 +370,10 @@ function usualCard(r, run) {
   const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
   const then = el('div', 'muted');
   const way = el('ol', 'way');
-  const pass = el('div', 'muted');
+  const pass = btn('', () => { location.hash = `#/tarjetas/${pass.dataset.zone}`; }, 'pass');
+  pass.hidden = true;
   const open = btn('', () => openUsual(r), 'usualOpen', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
-  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, pass, then);
+  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, then);
   const fill = async () => {
     const plans = await soonPlans(from, to, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -381,7 +382,12 @@ function usualCard(r, run) {
     const [main, under] = leaving(p);
     line.replaceChildren(el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
     way.replaceChildren(...waySteps(p));
-    zonesReady.then(() => { pass.textContent = ticketText(p); });
+    zonesReady.then(() => {
+      const text = ticketText(p);
+      pass.hidden = !text;
+      pass.textContent = text;
+      pass.dataset.zone = text && zoneOf(p, zones).replace('A o B', 'A');
+    });
     const { date, minute } = valenciaNow();
     const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -391,7 +397,7 @@ function usualCard(r, run) {
     const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
     if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
   };
-  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r)), fill };
+  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), pass), fill };
 }
 async function renderUsual() {
   $('#usualHead').hidden = !usuals.length;
