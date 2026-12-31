@@ -22,7 +22,7 @@ import { walkLink } from './maps.js';
 import { tr, lang, locale } from './i18n.js';
 import { changed } from './tiempos.js';
 import { changesAt } from './cambios.js';
-import { openSettings, setTheme } from './ajustes.js';
+import { openSettings } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
 import { locate, nearestFirst, onPosition, position, soon } from './ubicacion.js';
@@ -111,7 +111,6 @@ const saveFavs = () => store(FAV_KEY, favs);
 
 /* Ajustes */
 $('#settings').onclick = () => openSettings({ update: updateApp });
-setTheme(document.documentElement.dataset.theme);
 
 /* Salidas */
 function board(stop, limit, corner) {

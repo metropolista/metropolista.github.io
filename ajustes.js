@@ -9,10 +9,7 @@ import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
 
-export function setTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#f3eef9' : '#0c0916';
-}
+const theme = window.TEMA ?? { choice: 'light' }; // tema.js; falta si la página es una copia anterior
 
 const BLOCKED = tr`El navegador no deja usar la ubicación. Permítela para esta página en los ajustes del navegador o del móvil.`;
 
@@ -27,9 +24,10 @@ const options = () => [
   },
   {
     title: tr`Tema`,
-    values: [['light', tr`Claro`], ['dark', tr`Oscuro`]],
-    current: document.documentElement.dataset.theme,
-    pick: (theme) => { save('tema', theme); setTheme(theme); },
+    values: [['light', tr`Claro`], ['dark', tr`Oscuro`], ['auto', tr`Automático`]],
+    current: theme.choice,
+    note: theme.choice === 'auto' ? tr`Claro de 7:00 a 22:00 y oscuro por la noche.` : '',
+    pick: async (value) => { save('tema', value); theme.choice = value; }, // promesa: así se pinta o se quita la nota
   },
   {
     title: tr`Usar mi ubicación`,

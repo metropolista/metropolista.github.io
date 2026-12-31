@@ -214,7 +214,7 @@ nav{z-index:3}
 .leaves small,.usualLine strong small{display:block;font-size:.8125rem;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.runHead h2{flex:1;min-width:0}
 .usualLine .badge{flex:none}
 .prefs h2:not(:first-child){margin-top:8px}
-.choice{display:flex;gap:8px}.choice button{flex:1;min-width:0;font-weight:600}.choice [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
+.choice{display:flex;gap:8px}.choice button{flex:1;min-width:0;padding-inline:6px;font-weight:600}.choice [aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:var(--onbtn)}
 @media (max-width:300px){.brand>svg{display:none}}
 #cards h2{margin:22px 0 8px}#cards h2:first-child{margin-top:4px;font-size:1.25rem}#cards h3{margin:0;font-size:1rem}#cards p{margin:6px 0}#cards a{color:var(--more)}#cards ul.card{margin:12px 0}
 .zoneBar{display:flex;justify-content:space-between;align-items:center;margin-top:12px}.zoneBar a{padding:12px 0 12px 12px;font-size:.875rem;font-weight:600;text-decoration:none}
