@@ -2,9 +2,11 @@
 
 Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip]
 Sin argumentos descarga los dos. Si uno falla, conserva sus ficheros anteriores,
-actualiza el otro y termina con error para que GitHub avise.
+actualiza el otro y termina con error: DOWN si solo es que no responde (contraste.py).
 """
-import collections, csv, datetime, hashlib, io, json, pathlib, shutil, sys, time, urllib.request, zipfile
+import collections, csv, datetime, hashlib, http.client, io, json, pathlib, shutil, sys, time, urllib.request, zipfile
+
+from contraste import DOWN
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c6367ecf351/resource/c81b69e6-c082-44dc-acc6-66fc417b4e66/download/google_transit.zip'
@@ -156,27 +158,45 @@ def network(calls, trips, line):
     (ROOT / 'network.js').write_text(text, 'utf-8')
 
 
+class Down(OSError):
+    """La fuente no responde, que no es lo mismo que haber cambiado."""
+
+
+def lasting(net):
+    """Si los horarios guardados llegan al menos a una semana."""
+    days = json.loads((ROOT / 'horarios' / net / 'dias.json').read_text('utf-8'))['days']
+    return max(days) >= str(datetime.date.today() + datetime.timedelta(7))
+
+
 def download(url, tries=3):
     for left in reversed(range(tries)):  # los portales oficiales se cortan a ratos
         try:
-            return urllib.request.urlopen(url, timeout=60).read()
-        except OSError:
+            data = urllib.request.urlopen(url, timeout=60).read()
+            if not data.startswith(b'PK'):
+                raise Down('no ha llegado un zip')  # una página de mantenimiento
+            return data
+        except (OSError, http.client.HTTPException) as e:
+            if getattr(e, 'code', None) in (404, 410):
+                raise  # no es una caída: el fichero ya no está ahí
             if not left:
-                raise
+                raise Down(e)
             time.sleep(60)
 
 
 def main():
     files = dict(a.split('=', 1) for a in sys.argv[1:])
-    failed = False
+    failed = 0
     for net, (url, min_stops) in FEEDS.items():
         if files and net not in files:
             continue
         try:
             data = pathlib.Path(files[net]).read_bytes() if files else download(url)
             convert(net, data, min_stops)
-        except Exception as e:  # una red caída no debe impedir actualizar la otra
-            failed = True
+        except Down as e:
+            print(f'{net} no responde: {e}. Se conservan sus horarios.', file=sys.stderr)
+            failed = (failed or DOWN) if lasting(net) else 1
+        except Exception as e:  # una red con problemas no debe impedir actualizar la otra
+            failed = 1
             print(f'ERROR en {net}: {e}', file=sys.stderr)
     sys.exit(failed)
 

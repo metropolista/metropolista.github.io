@@ -2,10 +2,12 @@
 
 - Web de Metrovalencia: qué estaciones tienen plataforma entre andén y tren.
 - OpenStreetMap: dónde están en la calle las bocas y los ascensores (Metrovalencia no lo publica).
-Si una fuente no responde se conserva el fichero anterior, y solo es un error si lleva MAX_AGE días sin contrastarse.
+Si una fuente no responde se conserva el fichero anterior y se termina con DOWN (contraste.py).
 Lo que no consta en la fuente se queda sin dato: nunca se supone que algo es accesible.
 """
-import collections, datetime, html, json, math, pathlib, re, sys, time, unicodedata, urllib.parse, urllib.request
+import collections, datetime, html, http.client, json, math, pathlib, re, sys, time, unicodedata, urllib.parse, urllib.request
+
+from contraste import DOWN
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = 'https://www.metrovalencia.es/es/accesibilidad/'
@@ -16,8 +18,6 @@ NEAR = 300  # metros hasta el acceso; si en el mapa no consta que sea de la esta
 ALIAS = {'aragon': 'arago', 'rosas': 'roses'}  # la web escribe así Aragó y Roses
 TRAM = {'4', '6', '8', '10'}
 
-
-MAX_AGE = 7
 OUT = ROOT / 'accesos.json'
 
 
@@ -35,7 +35,7 @@ def first(urls, data=None, wait=30):
     for url in urls:
         try:
             return get(url, data, wait)
-        except OSError as e:
+        except (OSError, http.client.HTTPException) as e:
             print(url, e, file=sys.stderr)
             time.sleep(5)
     raise Down(urls[0])
@@ -123,8 +123,7 @@ def main():
         update(old)
     except Down as e:
         print(f'{e} no responde; se conserva accesos.json, contrastado hace {age(old)} días')
-        if age(old) >= MAX_AGE:
-            raise SystemExit(f'Van {age(old)} días sin poder contrastar la accesibilidad')
+        sys.exit(DOWN)
 
 
 main()

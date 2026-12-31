@@ -3,7 +3,9 @@
 Uso: python3 scripts/tarifas.py            compara con scripts/tarifas.json; si algo cambia, dice qué y termina con error
      python3 scripts/tarifas.py --guardar  da por revisada la versión publicada (después de comprobar zones.js, tarjetas.js y los textos de app.js)
 """
-import hashlib, html, json, pathlib, re, sys, time, urllib.request
+import hashlib, html, http.client, json, pathlib, re, sys, time, urllib.request
+
+from contraste import DOWN
 
 WEB = 'https://www.metrovalencia.es/es/'
 COPY = pathlib.Path(__file__).with_name('tarifas.json')
@@ -23,9 +25,12 @@ def text(page):
         try:
             s = urllib.request.urlopen(WEB + page, timeout=60).read().decode('utf-8')
             break
-        except OSError:
+        except (OSError, http.client.HTTPException) as e:
+            if getattr(e, 'code', None) in (404, 410):
+                raise  # no es una caída: la página ya no está ahí
             if wait is None:
-                raise
+                print(f'{WEB}{page} no responde: {e}', file=sys.stderr)
+                sys.exit(DOWN)
             time.sleep(wait)
     s = re.sub(r'(?s)<(script|style)\b.*?</\1>', ' ', s)
     return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', s)))

@@ -13,33 +13,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Una fuente caída solo da error, y correo, si lleva varios días así (scripts/contraste.py). Un cambio, siempre.
       - name: Contrastar con las fuentes oficiales
-        id: fuentes
-        continue-on-error: true
-        run: python3 scripts/horarios.py
+        run: python3 scripts/contraste.py horarios python3 scripts/horarios.py
       - name: Contrastar la accesibilidad de las estaciones
-        id: accesos
-        continue-on-error: true
-        run: python3 scripts/accesos.py
+        if: always()
+        run: python3 scripts/contraste.py accesos python3 scripts/accesos.py
+      - name: Comprobar que las direcciones llevan a su sitio
+        if: always()
+        run: python3 scripts/contraste.py direcciones node scripts/direcciones.mjs
+      - name: Avisar si cambian las reglas de zonas o las tarifas
+        if: always()
+        run: python3 scripts/contraste.py tarifas python3 scripts/tarifas.py
       - name: Guardar y publicar si hay cambios
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add horarios network.js accesos.json
+          git add horarios network.js accesos.json scripts/contraste.json
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Actualiza los horarios'
           python3 scripts/revisar.py HEAD -1
+          git pull --rebase # por si se ha publicado algo mientras tanto
           git push
           # Un push hecho con este token no publica Pages por sí solo.
           gh api -X POST "repos/${{ github.repository }}/pages/builds"
-      - name: Avisar si falló alguna fuente
-        if: steps.fuentes.outcome == 'failure' || steps.accesos.outcome == 'failure'
-        run: exit 1
-      - name: Comprobar que las direcciones llevan a su sitio
-        if: always()
-        run: node scripts/direcciones.mjs
-      - name: Avisar si cambian las reglas de zonas o las tarifas
-        if: always()
-        run: python3 scripts/tarifas.py

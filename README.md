@@ -2,7 +2,7 @@
 
 Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a destino. Página estática, sin compilación; solo los retrasos del metro pasan por una función en Vercel. No es una app oficial.
 
-- Horarios: GTFS oficiales de Metrovalencia y de la EMT (datos abiertos de València), convertidos en `horarios/` por `scripts/horarios.py`, que también genera `network.js`. Un flujo de GitHub Actions los contrasta con la fuente cada noche, publica los cambios y falla (GitHub avisa por correo) si una fuente no responde o caduca. Si falta, se usan las próximas salidas del Geoportal.
+- Horarios: GTFS oficiales de Metrovalencia y de la EMT (datos abiertos de València), convertidos en `horarios/` por `scripts/horarios.py`, que también genera `network.js`. Un flujo de GitHub Actions los contrasta con la fuente cada noche, publica los cambios y falla (GitHub avisa por correo) si algo ha cambiado de forma, si un horario caduca o si una fuente lleva cinco días sin responder (`scripts/contraste.py`). Si falta, se usan las próximas salidas del Geoportal.
 - Listado de paradas: el de los mismos GTFS (`horarios/<red>/paradas.json`).
 - Llegadas de bus: el servicio que usa la web de la EMT, sin documentación oficial; puede cambiar sin aviso.
 - Retrasos de metro: la web de Metrovalencia, a través de `api/metro.mjs`, desplegado en Vercel (proyecto `metropolista-app`). Si falla, se muestra el horario previsto.

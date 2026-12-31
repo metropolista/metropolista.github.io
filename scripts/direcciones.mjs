@@ -23,7 +23,21 @@ const KNOWN = [
 const NONE = ['Calle Hospital 999', 'Calle Inventada 7']; // no existen: mejor decirlo que dar otro sitio
 const NEAR = 80;
 
-const fails = [];
+const DOWN = 75; // como en contraste.py
+
+// Cortes durante la prueba: con ellos, un portal que falta no dice nada. Photon no cuenta: los portales salen de CartoCiudad.
+let cuts = 0;
+const real = globalThis.fetch;
+globalThis.fetch = async (...args) => {
+  const cut = String(args[0]).includes('photon') ? 0 : 1;
+  try {
+    const r = await real(...args);
+    if (r.status === 403 || r.status === 429 || r.status >= 500) cuts += cut;
+    return r;
+  } catch (e) { cuts += cut; throw e; }
+};
+
+let fails = [];
 const test = (name, at, lat, lon) => {
   const off = at ? Math.round(metres(at, { lat, lon })) : null;
   if (off == null || off > NEAR) fails.push(`${name}: ${off == null ? 'no se encuentra' : `a ${off} m de su sitio`}`);
@@ -37,19 +51,32 @@ const ask = async (destino) => {
   return { text, at: lat ? { lat: Number(lat), lon: Number(lon) } : null };
 };
 
-await Promise.all(KNOWN.map(async ([text, lat, lon]) => {
-  const [first] = await again(() => searchPlaces(text));
-  const a = test(`Buscador, ${text}`, first && await first.locate(), lat, lon);
-  const b = test(`Portal, ${text}`, (await again(() => findAddress(text)))?.place, lat, lon);
-  console.log(`${text}: ${a} m y ${b} m`);
-}));
-for (const text of NONE) if ((await again(() => findAddress(text)))?.place) fails.push(`${text}: no existe y se ha dado un punto`);
-// Conector: la dirección escrita, y unas coordenadas equivocadas que llevan su nombre.
-for (const destino of ['Calle Hospital 32', '39.4699,-0.3815,Calle Hospital 32']) {
-  const { text, at } = await ask(destino);
-  test(`Conector, ${destino}`, at, 39.4708, -0.3833);
-  if (!text.includes('Calle Hospital 32')) fails.push(`Conector, ${destino}: no dice la dirección`);
+async function check() {
+  await Promise.all(KNOWN.map(async ([text, lat, lon]) => {
+    const [first] = await again(() => searchPlaces(text));
+    const a = test(`Buscador, ${text}`, first && await first.locate(), lat, lon);
+    const b = test(`Portal, ${text}`, (await again(() => findAddress(text)))?.place, lat, lon);
+    console.log(`${text}: ${a} m y ${b} m`);
+  }));
+  for (const text of NONE) if ((await again(() => findAddress(text)))?.place) fails.push(`${text}: no existe y se ha dado un punto`);
+  // Conector: la dirección escrita, y unas coordenadas equivocadas que llevan su nombre.
+  for (const destino of ['Calle Hospital 32', '39.4699,-0.3815,Calle Hospital 32']) {
+    const { text, at } = await ask(destino);
+    test(`Conector, ${destino}`, at, 39.4708, -0.3833);
+    if (!text.includes('Calle Hospital 32')) fails.push(`Conector, ${destino}: no dice la dirección`);
+  }
+  if ((await ask('39.4699,-0.3815,Calle Hospital 999')).at) fails.push('Conector: acepta coordenadas con una dirección que no existe');
 }
-if ((await ask('39.4699,-0.3815,Calle Hospital 999')).at) fails.push('Conector: acepta coordenadas con una dirección que no existe');
+
+for (const wait of [30000, 60000, 0]) {
+  [fails, cuts] = [[], 0];
+  try { await check(); } catch (e) {
+    if (!cuts) throw e;
+    fails.push(String(e));
+  }
+  if (!fails.length || !cuts) break; // si nadie se ha cortado, el fallo es de verdad
+  console.log(`\nBuscador cortado ${cuts} veces.`);
+  await new Promise((ok) => { setTimeout(ok, wait); });
+}
 console.log(fails.length ? `\nFallos:\n${fails.join('\n')}` : '\nTodas las direcciones llevan a su sitio.');
-process.exit(fails.length ? 1 : 0);
+process.exit(!fails.length ? 0 : cuts ? DOWN : 1);
