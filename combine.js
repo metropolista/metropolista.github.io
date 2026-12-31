@@ -4,7 +4,7 @@ import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkTo } from './planner.js';
 import { times } from './tiempos.js';
-import { walks, gate, underground, changeMinutes, changeCost, burden, effort } from './cambios.js';
+import { walks, gate, underground, changeMinutes, changeCost, burden, effort, preferred } from './cambios.js';
 import { tr } from './i18n.js';
 
 const MAX_RIDES = 3;
@@ -70,8 +70,9 @@ const inOut = (r, k) => gate(r.net, k.slice(k.indexOf(':') + 1), r.line);
 /**
  * Mejor viaje para cada número de trayectos. `access` y `egress`: [parada, minutos andando].
  * `calm`: evita andar al final aunque se llegue algo más tarde. `inside`: no sale a la calle para cambiar de metro a metro. `ban`: estaciones en las que no se cambia.
+ * `only`: las únicas en las que se cambia. `via`: con los mismos trenes, dónde se prefiere cambiar.
  */
-export function search(net, access, egress, start, { calm = false, inside = false, ban = null } = {}) {
+export function search(net, access, egress, start, { calm = false, inside = false, ban = null, only = null, via = null } = {}) {
   // Cada etiqueta: { t: llegada, ready: hora a la que se puede subir, leg, walk, prev }
   let marked = new Map(access.map(([k, walk]) => [k, { t: start + walk, walk, prev: null, leg: null }]));
   const best = new Map([...marked].map(([k, l]) => [k, l.t]));
@@ -96,7 +97,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
         }
         const label = marked.get(k);
         if (!label) continue;
-        if (ban && label.leg && ban.has(k)) continue;
+        if (label.leg && (ban?.has(k) || (only && !only.has(k)))) continue;
         const ready = label.t + (label.leg ? margin(r, k, label.walk, label.leg.r) : 0) + (label.walk ? inOut(r, k) : 0);
         let next = null;
         for (const x of tripsAt(net, r)) if (x.at + x.times[i] >= ready && (!next || x.at + x.times[i] < next.at + next.times[i])) next = x;
@@ -109,7 +110,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
       const walk = out.get(k) && out.get(k) + inOut(l.leg.r, k);
       if (l.t + walk * (calm ? 1 + times.onFoot : 1) < goal) { goal = l.t + walk * (calm ? 1 + times.onFoot : 1); end = { l, walk }; }
     }
-    if (end) plans.push({ ...unwind(net, end.l), arrive: end.l.t + end.walk, egress: end.walk });
+    if (end) plans.push({ ...unwind(net, end.l, via), arrive: end.l.t + end.walk, egress: end.walk });
     marked = new Map(reached);
     for (const [k, l] of reached) for (const [o, w] of net.changes(k)) {
       if (inside && k.startsWith('metro') && o.startsWith('metro')) continue;
@@ -121,8 +122,35 @@ export function search(net, access, egress, start, { calm = false, inside = fals
   return plans;
 }
 
+const changesIn = (p, k) => p.rides.some((x, i) => i && x.r.stops[x.from] === k && p.rides[i - 1].r.stops[p.rides[i - 1].to] === k);
+/** Viajes que cambian en la estación `k`; si hace falta otro cambio, en alguna de `hubs`. */
+function through(net, access, egress, t, k, hubs = []) {
+  const at = (...only) => search(net, access, egress, t, { calm: true, inside: true, only: new Set(only), via: k }).filter((p) => changesIn(p, k));
+  const one = at(k);
+  return one.length ? one : [...hubs].flatMap((h) => (h === k ? [] : at(k, h)));
+}
+/** Estaciones en las que se puede cambiar de un sitio a otro en metro, a la ida o a la vuelta: [{ id, name, min }], de la más rápida a la más lenta. `min`: de puerta a puerta. */
+export async function changeStations(from, to, stops, { date } = valenciaNow()) {
+  const best = new Map();
+  let fastest = Infinity;
+  for (const minute of [600, 1080]) {
+    const net = await prepare(['metro'], date, minute, stops);
+    const hubs = [...net.serving].filter(([, l]) => new Set(l.map(([r]) => r.line)).size > 1).map(([k]) => k);
+    for (const [a, b] of [[from, to], [to, from]]) {
+      const [access, egress] = [net.near(a, MAX_WALK), net.near(b, MAX_WALK)];
+      const known = search(net, access, egress, minute, { calm: true });
+      const twice = known.length && !known.some((p) => p.rides.length < 3);
+      const other = new Set(known.flatMap((p) => p.rides.slice(1).map((x) => x.r.stops[x.from])));
+      const length = (p) => p.arrive - boards(p.rides[0]) + p.access;
+      fastest = Math.min(fastest, ...known.map(length));
+      for (const k of hubs) for (const p of through(net, access, egress, minute, k, twice ? other : [])) best.set(k, Math.min(best.get(k) ?? Infinity, length(p)));
+    }
+  }
+  return [...best].filter(([, min]) => min <= fastest + 12).sort((a, b) => a[1] - b[1]).map(([k, min]) => ({ id: k.slice(6), name: stops.find((s) => `metro:${s.id}` === k && s.kind === 'metro')?.name ?? k.slice(6), min }));
+}
+
 /** Trayectos en orden. Los primeros se retrasan todo lo posible para no esperar de más en los cambios. */
-function unwind(net, label) {
+function unwind(net, label, via) {
   const rides = [];
   let l = label;
   for (; l.leg; l = l.prev) {
@@ -135,7 +163,7 @@ function unwind(net, label) {
     const limit = n.trip.at + n.trip.times[n.from] - margin(n.r, n.r.stops[n.from], walkAfter, r) - walkAfter;
     for (const x of tripsAt(net, r)) if (x.at + x.times[to] <= limit && x.at + x.times[from] > rides[i].trip.at + rides[i].trip.times[from]) rides[i].trip = x;
   }
-  for (let i = 0; i < rides.length - 1; i++) settle(rides[i], rides[i + 1]);
+  for (let i = 0; i < rides.length - 1; i++) settle(rides[i], rides[i + 1], via);
   return { rides, access: l.walk && l.walk + inOut(rides[0].r, rides[0].r.stops[rides[0].from]) };
 }
 
@@ -145,10 +173,10 @@ function sameTrack(a, i, b, j) {
   const after = i < a.stops.length - 1 && a.stops[i + 1] === b.stops[j + 1];
   return before !== after ? 2 : before ? 1 : 0;
 }
-/** Los mismos dos trenes, cambiando donde sea más cómodo: mejor en la misma vía que en otra, y mejor en otra que saliendo a la calle. */
-function settle(a, b) {
+/** Los mismos dos trenes, cambiando donde sea más cómodo: mejor en la misma vía que en otra, y mejor en otra que saliendo a la calle. La estación preferida, antes que ninguna. */
+function settle(a, b, via) {
   if (a.r.net !== 'metro' || b.r.net !== 'metro') return;
-  const price = (i, j) => { const s = sameTrack(a.r, i, b.r, j); return changeCost(s > 0) - s / 10; };
+  const price = (i, j) => { if (via && a.r.stops[i] === via) return -Infinity; const s = sameTrack(a.r, i, b.r, j); return changeCost(s > 0) - s / 10; };
   let best = a.r.stops[a.to] === b.r.stops[b.from] ? price(a.to, b.from) : Infinity;
   const [from, to] = [a.from, b.to];
   for (let i = from + 1; i < a.r.stops.length; i++) for (let j = 0; j < to; j++) {
@@ -232,23 +260,25 @@ export async function planByStop(place, to, stops, from) {
  * Viajes entre dos sitios con las redes indicadas. `live` aplica el retraso actual al primer trayecto.
  * Con `arriveBy` (minuto del día) busca los que salen lo más tarde posible y llegan antes de esa hora.
  * `wanted`: para otra hora, cuántos viajes distintos buscar; con `arriveBy`, también las que llegan hasta `later` minutos tarde.
+ * `via`: estación de metro (su código) en la que se prefiere cambiar; esos viajes van primero, sin quitar los demás.
  */
-export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null, wanted = 0, later = 0 } = {}) {
+export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null } = {}) {
   const { date, minute } = now;
   let net = await prepare(nets, date, minute, stops);
   const access = only ?? net.near(from, MAX_WALK);
   const egress = net.near(to, MAX_WALK);
+  const hub = via && nets.includes('metro') ? `metro:${via}` : null;
   const found = [];
   const startOf = (p) => boards(p.rides[0]) - p.access;
   /** Lo más rápido y, además, sin andar para cambiar y cambiando en otra estación: luego se queda lo que más convenga. */
   const options = (t) => {
-    const fast = search(net, access, egress, t);
+    const fast = search(net, access, egress, t, { via: hub });
     if (!fast.length) return fast;
     const least = Math.min(...access.map(([, walk]) => walk));
     const close = access.filter(([, walk]) => walk <= least + 8);
-    const calm = [...search(net, close, egress, t, { calm: true }), ...search(net, close, egress, t, { calm: true, inside: true })];
+    const calm = [...search(net, close, egress, t, { calm: true, via: hub }), ...search(net, close, egress, t, { calm: true, inside: true, via: hub })];
     const hubs = new Set([...fast, ...calm].flatMap((p) => p.rides.slice(0, -1).map((x) => x.r.stops[x.to])).filter((k) => k.startsWith('metro')));
-    const all = [...fast, ...calm, ...(hubs.size ? search(net, close, egress, t, { calm: true, inside: true, ban: hubs }) : [])];
+    const all = [...fast, ...calm, ...(hubs.size ? search(net, close, egress, t, { calm: true, inside: true, ban: hubs, via: hub }) : []), ...(hub ? through(net, close, egress, t, hub, hubs) : [])];
     return arriveBy == null ? all.filter((p) => p.arrive <= fast.at(-1).arrive + 30) : all;
   };
   /** Una salida tras otra desde el minuto `t`, sin saltarse ninguna, mientras `more` lo pida. */
@@ -336,10 +366,10 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
     return { kind: kinds.size > 1 ? 'mixed' : [...kinds][0], confirmed: true, legs, arrive: arrive - minute, risk: risk(rides, arrive) };
   };
   const plans = (await Promise.all(found.map(build))).filter(Boolean);
-  if (arriveBy == null || !wanted) return prune(plans);
+  if (arriveBy == null || !wanted) return prune(plans, via);
   // Una que llega tarde no quita de la lista a otra que llega a tiempo.
   const over = (p) => minute + p.arrive > arriveBy;
-  return [...prune(plans.filter((p) => !over(p))), ...prune(plans).filter(over)];
+  return [...prune(plans.filter((p) => !over(p)), via), ...prune(plans, via).filter(over)];
 }
 
 /** Paradas por las que pasa un trayecto ya calculado, con su hora (ms). Si no se encuentra en el horario, solo los extremos. */
@@ -377,13 +407,15 @@ const start = (p) => (ridesOf(p)[0].dep ?? 0) - (p.legs[0].mode === 'walk' ? p.l
 /**
  * Quita repetidos y lo que no compensa, y ordena por hora de llegada más incomodidad (cambios.js).
  * Sobra un viaje si otro que no obliga a salir antes conviene más. También si obliga a salir algo antes, cuando ahorra bastante incomodidad.
+ * Con `via`, primero los del transbordo preferido, y no los quita uno que cambie en otro sitio.
  */
-export function prune(plans) {
+export function prune(plans, via = null) {
   const kept = [];
+  const mine = preferred(plans, via);
   const lines = (p) => ridesOf(p).map((l) => l.line).join();
-  for (const p of [...plans].sort((a, b) => b.confirmed - a.confirmed || effort(a) - effort(b) || a.arrive - b.arrive || start(b) - start(a))) {
+  for (const p of [...plans].sort((a, b) => b.confirmed - a.confirmed || mine.has(b) - mine.has(a) || effort(a) - effort(b) || a.arrive - b.arrive || start(b) - start(a))) {
     const same = (k) => lines(k) === lines(p) && Math.abs((ridesOf(k)[0].dep ?? 0) - (ridesOf(p)[0].dep ?? 0)) < 3;
-    const better = (k) => k.confirmed && (start(k) >= start(p) || (start(k) >= start(p) - 10 && burden(k) <= burden(p) - 5));
+    const better = (k) => k.confirmed && (!mine.size || effort(k) <= effort(p)) && (start(k) >= start(p) || (start(k) >= start(p) - 10 && burden(k) <= burden(p) - 5));
     if (!kept.some((k) => same(k) || better(k))) kept.push(p);
   }
   return kept;

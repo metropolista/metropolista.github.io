@@ -46,5 +46,23 @@ export function changesAt(p, nameOf = (l, side) => l[`${side}Name`]) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   return rides.slice(1).map((l, i) => (rides[i].mode === 'bus' && l.mode === 'metro' ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
 }
+/** Si un viaje cambia de metro a metro en la estación preferida (`via`, su código). */
+const changesIn = (p, via) => p.legs.some((l, i) => i && l.mode === 'metro' && l.fromId === via && p.legs[i - 1].mode === 'metro' && p.legs[i - 1].toId === via);
+/** Los viajes que van delante si se prefiere cambiar en `via`: los que cambian ahí y, si los hay, los metros directos que no cuestan mucho más. */
+export function preferred(plans, via) {
+  const mine = new Set(via ? plans.filter((p) => changesIn(p, via)) : []);
+  if (!mine.size) return mine;
+  const cost = (p) => effort(p) - (p.legs.find((l) => l.mode !== 'walk').dep ?? 0) + (p.legs[0].mode === 'walk' ? p.legs[0].min : 0);
+  const most = Math.min(...[...mine].map(cost)) + 10;
+  for (const p of plans) if (p.legs.filter((l) => l.mode !== 'walk').length === 1 && p.legs.every((l) => l.mode !== 'bus') && cost(p) <= most) mine.add(p);
+  return mine;
+}
+/** Los `n` primeros, con los preferidos delante y dejando sitio a los demás. */
+export function preferredFirst(plans, via, n) {
+  const mine = preferred(plans, via);
+  const rest = plans.filter((p) => !mine.has(p));
+  const first = plans.filter((p) => mine.has(p)).slice(0, Math.max(Math.ceil(n * 0.6), n - rest.length));
+  return [...first, ...rest.slice(0, n - first.length)];
+}
 /** Para ordenar viajes: el menor es el que más conviene. */
 export const effort = (p) => p.arrive + burden(p);

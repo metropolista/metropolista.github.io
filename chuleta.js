@@ -10,7 +10,7 @@ import { street } from './calles.js';
 const ASKED = 5;
 const shuffle = (list) => list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
-/** `trips`: devuelve los trayectos favoritos [{ from, to }], con sus extremos al día. */
+/** `trips`: devuelve los trayectos favoritos [{ from, to, via }], con sus extremos al día. */
 export function createGuide({ box, el, btn, badge, trips }) {
   let runs = null;
   let run = 0;
@@ -206,7 +206,7 @@ export function createGuide({ box, el, btn, badge, trips }) {
     const ways = [];
     for (const t of list) {
       const [a, b] = [station(t.from), station(t.to)];
-      const way = a && b && a.id !== b.id && wayOf(runs, a.id, b.id);
+      const way = a && b && a.id !== b.id && wayOf(runs, a.id, b.id, t.via);
       if (way?.out || way?.back) ways.push({ a, b, way });
       await new Promise((ok) => { setTimeout(ok); }); // calcular un cambio cuesta: entre uno y otro, la pantalla sigue viva
       if (me !== run) return;

@@ -110,7 +110,20 @@ function timesButton() {
   return b;
 }
 
-export function openSettings({ update }) {
+/** Entrada a la ventana de los trayectos favoritos: orden y transbordo preferido. */
+function tripsButton(open) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inside';
+  const what = document.createElement('span');
+  what.className = 'muted';
+  what.textContent = tr`Orden y transbordos`;
+  b.append(tr`Trayectos favoritos`, what);
+  b.onclick = open;
+  return b;
+}
+
+export function openSettings({ update, trips }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
   dialog.setAttribute('aria-label', tr`Ajustes`);
@@ -125,7 +138,7 @@ export function openSettings({ update }) {
     if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
   };
   paint();
-  dialog.append(placesSection(), list, timesButton(), updateButton(update), close);
+  dialog.append(placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

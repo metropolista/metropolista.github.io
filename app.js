@@ -12,16 +12,17 @@ import { buildNodes, createFollow } from './follow.js';
 import { alertsFor, when as alertWhen } from './alerts.js';
 import { checkTrips, createAccess } from './access.js';
 import { openOrder } from './order.js';
+import { openVia } from './transbordo.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
 import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayName, hhmm } from './timetable.js';
-import { planCombined, prune, rideStops } from './combine.js';
+import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
 import { tr, lang, locale } from './i18n.js';
 import { changed } from './tiempos.js';
-import { changesAt } from './cambios.js';
+import { changesAt, preferred, preferredFirst } from './cambios.js';
 import { openSettings } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
@@ -110,7 +111,7 @@ const isFav = (s) => favs.some((f) => key(f) === key(s));
 const saveFavs = () => store(FAV_KEY, favs);
 
 /* Ajustes */
-$('#settings').onclick = () => openSettings({ update: updateApp });
+$('#settings').onclick = () => openSettings({ update: updateApp, trips: usuals.length && stops.length ? openUsuals : null });
 
 /* Salidas */
 function board(stop, limit, corner) {
@@ -182,26 +183,28 @@ function openNotice(a, s) {
   dialog.showModal();
 }
 
-/* Trayectos favoritos: arriba, en tarjeta, el que más encaja ahora; los demás, en una línea cada uno */
+/* Trayectos favoritos: los tres primeros, en tarjeta con todo el detalle; los demás, en una línea cada uno */
+const CARDS = 3;
 let usuals = listOf(load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)], (u) => isObject(u) && isEnd(u.from) && isEnd(u.to))
-  .map(({ from, to, opens }) => ({ from, to, opens: listOf(opens, Number.isFinite) }));
+  .map(({ from, to, via }) => ({ from, to, ...(typeof via === 'string' && { via }) })); // en el orden de la persona; `via`: estación donde prefiere cambiar
 let ranked = null; // { at, me, list: [{ u, back, flipped }] }: orden y sentido, hasta que pasa media hora o se cambia de sitio
 let usualRun = 0;
 if (usuals.length) { delete trip.from; delete trip.to; } // con favoritos, al abrir la app se ven ellos y no el último viaje
 const sameTrip = (a, b) => a && b && [a.from, a.to].map((s) => s && key(s)).sort().join() === [b.from, b.to].map((s) => s && key(s)).sort().join();
 /**
  * Con ubicación, cada trayecto sale del extremo que se tiene más a mano y va primero el que empieza más cerca. Sin ella, tal como se guardó.
- * Si empatan, el que más se abre a esta hora. `flips`: sentidos cambiados a mano, que se respetan.
+ * Los que salen del mismo sitio, en el orden de la persona. `flips`: sentidos cambiados a mano, que se respetan.
  */
 function rankUsuals(me, flips) {
-  const { minute } = valenciaNow();
-  const list = usuals.map((u) => {
+  return byOrder(usuals.map((u) => {
     const [a, b] = me ? [metres(me, u.from), metres(me, u.to)] : [0, 0];
     const by = flips.get(u);
-    return { u, back: by ?? b < a, flipped: by != null, far: Math.round(Math.min(a, b) / 400), times: (u.opens ?? []).filter((m) => Math.abs(m - minute) <= 90).length };
-  });
-  return list.sort((x, y) => x.far - y.far || y.times - x.times);
+    return { u, back: by ?? b < a, flipped: by != null, far: Math.round(Math.min(a, b) / 400) };
+  }));
 }
+const byOrder = (list) => list.sort((x, y) => x.far - y.far || usuals.indexOf(x.u) - usuals.indexOf(y.u));
+/** Transbordo preferido entre dos sitios, en los dos sentidos: el del favorito, si lo es. */
+const viaOf = (from, to) => usuals.find((u) => sameTrip(u, { from, to }))?.via;
 const flipUsual = (r) => { r.back = !r.back; r.flipped = true; renderUsual(); };
 const endsOf = ({ u, back }) => (back ? [u.to, u.from] : [u.from, u.to]).map((x) => find(x.kind, x.id) ?? x);
 /**
@@ -228,8 +231,6 @@ addEventListener('popstate', ({ state }) => {
 });
 function openUsual(r) {
   const [from, to] = endsOf(r);
-  r.u.opens = [...(r.u.opens ?? []), valenciaNow().minute].slice(-20);
-  store(USUALS_KEY, usuals);
   if (!trip.from || !trip.to) enterTrip();
   Object.assign(trip, { from, to });
   saveTrip();
@@ -266,14 +267,14 @@ function usualStar(r) {
   return b;
 }
 let undoTimer = 0;
-async function usualRow(r, run) {
+function usualRow(r, run) {
   const [from, to] = endsOf(r);
   const row = btn('', () => openUsual(r), 'usualRow', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
   const lines = el('span', 'chain');
   const time = el('span', 'usualTime muted', '…');
   const names = el('span', 'usualNames');
   names.append(el('strong', '', tr`A ${nameOf(to)}`), el('span', 'muted', tr`Desde ${nameOf(from)}`));
-  row.append(names, lines, time);
+  row.append(names, el('span', 'usualWhen', lines, time)); // juntos: si no caben al lado del nombre, pasan debajo
   const fill = async () => {
     const plans = await soonPlans(from, to, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -288,18 +289,53 @@ async function usualRow(r, run) {
   };
   const item = el('div', 'usualItem');
   item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r));
-  return { row: item, fill };
+  return { node: item, fill };
 }
-async function renderMore(rest, run) {
-  const box = $('#usualMore');
-  box.hidden = !rest.length;
-  const rows = await Promise.all(rest.map((r) => usualRow(r, run)));
-  const way = [trip.mode, ...rest.map((r) => endsOf(r).map(key).join())].join(' ');
-  // Al refrescar se dejan las horas anteriores a la vista hasta tener las nuevas.
-  if (box.dataset.way !== way) { box.replaceChildren(...rows.map((x) => x.row)); box.dataset.way = way; }
-  await Promise.all(rows.map((x) => x.fill()));
-  if (run === usualRun) box.replaceChildren(...rows.map((x) => x.row));
+const wayOfTrip = (r) => [trip.mode, r.u.via, ...endsOf(r).map(key)].join(' ');
+/** Pinta una lista de favoritos. Mientras llegan las horas nuevas se dejan las anteriores del mismo trayecto. */
+async function renderList(box, list, make, run) {
+  box.hidden = !list.length;
+  const old = new Map([...box.children].map((n) => [n.dataset.way, n]));
+  const items = list.map((r) => {
+    const item = make(r, run);
+    item.node.dataset.way = wayOfTrip(r);
+    return { ...item, shown: old.get(item.node.dataset.way) ?? item.node };
+  });
+  const now = [...box.children];
+  if (now.length !== items.length || items.some((x, i) => x.shown !== now[i])) box.replaceChildren(...items.map((x) => x.shown));
+  await Promise.all(items.map(async (x) => {
+    await x.fill();
+    if (run === usualRun && x.shown !== x.node) x.shown.replaceWith(x.node);
+  }));
 }
+/** Ventana de los favoritos: su orden y el transbordo preferido de cada uno. Se abre desde Trayectos y desde los ajustes. */
+const openUsuals = () => openOrder({
+  title: tr`Trayectos favoritos`,
+  extra: ({ u }) => {
+    const [from, to] = endsOf(ranked?.list.find((r) => r.u === u) ?? { u });
+    const b = btn('', () => openVia({
+      from, to, via: u.via, nameOf, stationName, find: () => changeStations(from, to, stops),
+      onPick: (id) => { if (id) u.via = id; else delete u.via; store(USUALS_KEY, usuals); draw(); renderUsual(); if (view === 'trip') renderTrip(); else if (view === 'guide') guide.show(stops); },
+    }), 'viaSet');
+    const draw = () => b.replaceChildren(tr`Transbordo`, el('strong', '', u.via ? stationName(u.via) : tr`Sin preferencia`));
+    draw();
+    return b;
+  },
+  help: usuals.length > 1 ? tr`Arrastra cada trayecto a su sitio. Con ubicación activada, aparecen primero los trayectos que salen de donde estás. Si eliges transbordo preferido, estas conexiones también aparecen primero, y las demás debajo.` : tr`Trayectos con tu transbordo preferido aparecerán primero, y los demás debajo.`,
+  favs: usuals.map((u) => {
+    const [from, to] = endsOf(ranked?.list.find((r) => r.u === u) ?? { u });
+    return { u, name: tr`A ${nameOf(to)}`, from: tr`Desde ${nameOf(from)}` };
+  }),
+  describe: (x) => x.from,
+  onChange: (list) => {
+    usuals = list.map((x) => x.u);
+    store(USUALS_KEY, usuals);
+    $('#usualUndo').hidden = true;
+    if (ranked) byOrder(ranked.list);
+    renderUsual();
+  },
+});
+$('#usualOrder').onclick = openUsuals;
 /** Cuando no hay viajes: si es por el medio elegido, lo dice. */
 const noTrips = (mode) => (mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode === 'access' ? 'metro' : mode} ahora mismo. Prueba con Metro y bus.`);
 const leaveAt = (walk, time) => (walk ? tr`Sal a las ${time}` : tr`Sale a las ${time}`);
@@ -319,10 +355,38 @@ function leaving(p) {
   const [main, under] = lead(m, time);
   return [m <= 0 ? tr`Sale ahora` : main === time ? leaveAt(walk, time) : walk ? tr`Sal en ${main}` : tr`Sale en ${main}`, el('small', '', main === time ? under : leaveAt(walk, time))];
 }
+/** Tarjeta con todo el detalle: cuándo se sale, cuándo se llega y las salidas siguientes. */
+function usualCard(r, run) {
+  const [from, to] = endsOf(r);
+  const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
+  const then = el('div', 'muted');
+  const change = el('div', 'muted'); // solo si hay un transbordo preferido: así se ve si este viaje lo cumple
+  const open = btn('', () => openUsual(r), 'usualOpen', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
+  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, change, then);
+  const fill = async () => {
+    const plans = await soonPlans(from, to, trip.mode).catch(() => []);
+    if (run !== usualRun) return;
+    const p = plans.find((x) => x.confirmed);
+    if (!p) { line.replaceChildren(el('span', 'muted', noTrips(trip.mode))); return; }
+    const rides = p.legs.filter((l) => l.mode !== 'walk');
+    const [main, under] = leaving(p);
+    line.replaceChildren(...rides.map((l) => badge(l.mode, l.line)),
+      el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
+    if (r.u.via) change.textContent = changesText(p);
+    const { date, minute } = valenciaNow();
+    const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
+    if (run !== usualRun) return;
+    const now = exit(p);
+    const mine = preferred([p, ...later], r.u.via); // si este cumple la preferencia, los siguientes también
+    const next = (mine.has(p) ? later.filter((x) => mine.has(x)) : later).map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
+    const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
+    if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
+  };
+  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r)), fill };
+}
 async function renderUsual() {
-  const box = $('#usual');
-  box.hidden = !usuals.length;
-  if (!usuals.length) { box.replaceChildren(); $('#usualMore').hidden = true; usualRun++; return; }
+  $('#usualHead').hidden = !usuals.length;
+    if (!usuals.length) { for (const id of ['#usual', '#usualMore']) { $(id).replaceChildren(); $(id).hidden = true; } usualRun++; return; }
   if (!stops.length) return;
   const run = ++usualRun;
   const me = await soon();
@@ -333,36 +397,7 @@ async function renderUsual() {
     const flips = new Map(ranked && !old && !ranked.me ? ranked.list.filter((r) => r.flipped).map((r) => [r.u, r.back]) : []);
     ranked = { at: Date.now(), me, list: rankUsuals(me, flips) };
   }
-  const [first, ...rest] = ranked.list;
-  renderMore(rest, run);
-  const [from, to] = endsOf(first);
-  const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
-  const then = el('div', 'muted');
-  const open = btn('', () => openUsual(first), 'usualOpen', tr`Ver el trayecto a ${nameOf(to)}`);
-  open.append(el('h2', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, then);
-  const flip = btn('⇅', () => flipUsual(first), 'flip', tr`Cambiar el sentido`);
-  const star = usualStar(first);
-  const way = [trip.mode, key(from), key(to)].join(' ');
-  if (box.dataset.way !== way || !box.children.length) box.replaceChildren(open, flip, star);
-  box.dataset.way = way;
-  const plans = await soonPlans(from, to, trip.mode).catch(() => []);
-  if (run !== usualRun) return;
-  const p = plans.find((x) => x.confirmed);
-  if (!p) line.replaceChildren(el('span', 'muted', noTrips(trip.mode)));
-  else {
-    const rides = p.legs.filter((l) => l.mode !== 'walk');
-    const [main, under] = leaving(p);
-    line.replaceChildren(...rides.map((l) => badge(l.mode, l.line)),
-      el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
-    const { date, minute } = valenciaNow();
-    const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
-    if (run !== usualRun) return;
-    const now = exit(p);
-    const next = later.map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
-    const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
-    if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
-  }
-  box.replaceChildren(open, flip, star);
+  await Promise.all([renderList($('#usual'), ranked.list.slice(0, CARDS), usualCard, run), renderList($('#usualMore'), ranked.list.slice(CARDS), usualRow, run)]);
 }
 function usualToggle() {
   const b = $('#usualSet');
@@ -659,6 +694,7 @@ function chosenTime() {
 async function planLater(from, to, { arrive, date, minute }, mode) {
   if (mode === 'access') mode = 'metro';
   const nets = mode === 'both' ? ['metro', 'bus'] : [mode];
+  const via = viaOf(from, to);
   let base = { date, minute };
   let by = null;
   if (arrive) {
@@ -670,17 +706,17 @@ async function planLater(from, to, { arrive, date, minute }, mode) {
     if (base.date === today.date) base.minute = Math.max(base.minute, today.minute);
   }
   const leave = (p) => p.legs.find((l) => l.mode !== 'walk').dep - (p.legs[0].mode === 'walk' ? p.legs[0].min : 0);
-  const search = async (minute) => (await planCombined(from, to, stops, nets, { now: { date: base.date, minute }, live: false, arriveBy: by, wanted: 16, later: 60 })).map((p) => ({ ...p, base: minute }));
+  const search = async (minute) => (await planCombined(from, to, stops, nets, { now: { date: base.date, minute }, live: false, arriveBy: by, wanted: 16, later: 60, via })).map((p) => ({ ...p, base: minute }));
   let plans = await search(base.minute);
   if (!arrive && plans.length < 5) {
     // Con pocos viajes (de madrugada, pueblos) se mira también unas horas más tarde.
     const more = (await search(base.minute + 360)).map((p) => ({ ...p, base: base.minute, arrive: p.arrive + 360, legs: p.legs.map((l) => (l.dep == null ? l : { ...l, dep: l.dep + 360 })) }));
-    plans = prune([...plans, ...more]);
+    plans = prune([...plans, ...more], via);
   }
-  if (!arrive) return plans.sort((a, b) => leave(a) - leave(b) || a.arrive - b.arrive).slice(0, 10);
+  if (!arrive) return preferredFirst(plans.sort((a, b) => leave(a) - leave(b) || a.arrive - b.arrive), via, 10);
   // Primero las que llegan a tiempo, de la que sale más tarde a la que sale antes; después, la siguiente que llega tarde y otras hasta media hora después.
   const over = plans.filter((p) => base.minute + p.arrive > by).map((p) => ({ ...p, over: true }));
-  return [...plans.filter((p) => base.minute + p.arrive <= by).sort((a, b) => leave(b) - leave(a) || a.arrive - b.arrive).slice(0, 7), ...over.sort((a, b) => a.arrive - b.arrive).filter((p, i) => !i || base.minute + p.arrive <= by + 30).slice(0, 3)];
+  return [...preferredFirst(plans.filter((p) => base.minute + p.arrive <= by).sort((a, b) => leave(b) - leave(a) || a.arrive - b.arrive), via, 7), ...over.sort((a, b) => a.arrive - b.arrive).filter((p, i) => !i || base.minute + p.arrive <= by + 30).slice(0, 3)];
 }
 $('#swap').onclick = () => { [trip.from, trip.to] = [trip.to, trip.from]; saveTrip(); renderTrip(); };
 
@@ -757,13 +793,16 @@ function openZone(zone, rides) {
   document.body.append(dialog);
   dialog.showModal();
 }
+function changesText(p) {
+  const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
+  return changes.length ? tr`Transbordo en ${new Intl.ListFormat(locale).format(changes)}` : tr`Sin transbordo`;
+}
 function planCard(p, target = trip.to, origin = trip.from) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const first = rides[0];
   const chain = el('div', 'chain');
-  const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
   rides.forEach((l, i) => chain.append(...(i ? ['→'] : []), badge(l.mode, l.line)));
-  chain.append(el('span', 'muted', changes.length ? tr`Transbordo en ${new Intl.ListFormat(locale).format(changes)}` : tr`Sin transbordo`));
+  chain.append(el('span', 'muted', changesText(p)));
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
   const later = p.base != null; // para otra hora: se dice cuándo, no cuánto falta
   const last = p.legs.at(-1);
@@ -796,9 +835,10 @@ async function findPlans(from, to, mode, onPart) {
   const hasPlace = [from, to].every((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const place = (plan) => (hasPlace ? plan() : Promise.reject(new Error('Sin coordenadas')));
   const got = [[], [], []];
-  const join = () => prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')]).slice(0, 5);
+  const via = viaOf(from, to);
+  const join = () => preferredFirst(prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')], via), via, 5);
   const [metro, bus, mixed] = await Promise.allSettled([
-    mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline() })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
+    mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline(), via })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
     // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario. También si la persona ha cambiado su paso al andar: la EMT usa el suyo.
     mode === 'metro' ? [] : place(() => (offline() || changed(['pace']) ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
     mode === 'both' ? place(() => planCombined(from, to, stops)) : [],
@@ -817,7 +857,8 @@ function soonPlans(from, to, mode) {
 }
 /** Con «Metro accesible», cada viaje dice si hay plataforma y si algún ascensor está averiado. */
 async function drawPlans(plans, to, from, overTitle) {
-  const draw = (list, card) => $('#plans').replaceChildren(...list.flatMap((p, i) => [...(p.over && !list[i - 1]?.over ? [el('h2', 'over', overTitle)] : []), card(p)]));
+  const mine = preferred(plans, viaOf(from, to));
+  const draw = (list, card) => $('#plans').replaceChildren(...list.flatMap((p, i) => [...(p.over && !list[i - 1]?.over ? [el('h2', 'over', overTitle)] : !p.over && mine.has(list[i - 1]) && !mine.has(p) ? [el('h2', 'over', tr`Otras opciones`)] : []), card(p)]));
   const plain = (p) => planCard(p, to, from);
   if (trip.mode !== 'access' || !plans.length) { draw(plans, plain); return ''; }
   const run = planRun;
@@ -867,6 +908,8 @@ async function calculate() {
   const fresh = !$('#plans').children.length; // al refrescar se deja lo de antes hasta tenerlo todo
   const { plans, failed } = await findPlans(from, to, mode, (part) => {
     if (run !== planRun || !fresh || mode === 'access') return;
+    const via = viaOf(from, to);
+    if (via && !preferred(part, via).size) return; // el preferido va primero: hasta tenerlo no se enseña otro
     $('#plans').replaceChildren(...part.map((p) => planCard(p, to, from)));
     status.textContent = tr`Buscando más opciones…`;
   });

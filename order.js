@@ -9,8 +9,8 @@ const el = (tag, cls, ...kids) => {
 };
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
 
-/** `onChange` recibe la lista en su nuevo orden cada vez que se suelta una. */
-export function openOrder({ favs, describe, onChange, title = tr`Ordenar paradas`, help = tr`Arrastra cada parada a su sitio.` }) {
+/** `onChange` recibe la lista en su nuevo orden cada vez que se suelta una. `extra(cosa)`: algo que tocar dentro de su fila. */
+export function openOrder({ favs, describe, onChange, title = tr`Ordenar paradas`, extra = null, help = tr`Arrastra cada parada a su sitio.` }) {
   const dialog = el('dialog', 'days order');
   dialog.setAttribute('aria-label', title);
   const list = el('ul');
@@ -61,9 +61,12 @@ export function openOrder({ favs, describe, onChange, title = tr`Ordenar paradas
     grip.innerHTML = GRIP;
     grip.setAttribute('aria-label', tr`Mover ${s.name}. Usa las flechas arriba y abajo`);
     const li = el('li', '', el('div', '', el('strong', '', s.name), el('div', 'muted', describe(s))), grip);
+    const more = extra?.(s);
+    if (more) li.firstChild.append(more);
+    grip.hidden = favs.length < 2;
     items.set(li, s);
     li.addEventListener('pointerdown', (e) => {
-      if (e.button || drag) return;
+      if (e.button || drag || grip.hidden || more?.contains(e.target)) return;
       start = e.clientY;
       clearTimeout(timer);
       const go = () => begin(li, start);

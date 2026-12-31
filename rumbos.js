@@ -103,8 +103,9 @@ function typical(runs, legs) {
  * Cómo ir de A a B y volver: { out: [tramo], back: [tramo] }, cada tramo { from, to, walk, signs }; el sentido que no se pueda, null.
  * Se cambia en la misma estación a la ida y a la vuelta, y entre dos opciones parecidas gana la que tiene menos letreros que recordar.
  * En los tramos que acaban en un cambio, `signs.other` son letreros que también sirven, sin cambiar (`via` null) o cambiando en `via`.
+ * Con `via`, se cambia en esa estación si se puede.
  */
-export function wayOf(runs, a, b) {
+export function wayOf(runs, a, b, via = null) {
   const memo = (fn) => { const seen = new Map(); return (legs) => { const k = legs.join('|'); if (!seen.has(k)) seen.set(k, fn(legs)); return seen.get(k); }; };
   const time = memo((legs) => typical(runs, legs) ?? Infinity);
   const extra = memo(([x, y]) => Math.max(0, mainOf(signs(runs, x, y)).length - 1));
@@ -131,7 +132,8 @@ export function wayOf(runs, a, b) {
     .filter(([p, q]) => ok(y, p) && ((q === to && p !== q) || ok(q, to)) && x !== p && y !== q)
     .map(([p, q, v]) => [...(x === from ? [] : [[from, x, 0]]), [y, p, w], ...(q === to ? [] : [[q, to, v]])]));
   const pick = (options, price) => {
-    const best = options.map((legs) => [price(legs), legs]).sort((x, y) => x[0] - y[0])[0];
+    const mine = via ? options.filter((legs) => legs.some(([x, , w], i) => i && !w && x === via) && price(legs) < Infinity) : [];
+    const best = (mine.length ? mine : options).map((legs) => [price(legs), legs]).sort((x, y) => x[0] - y[0])[0];
     return best?.[0] < Infinity ? best[1] : null;
   };
 

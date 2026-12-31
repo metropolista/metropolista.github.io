@@ -1,7 +1,7 @@
 // Comprueba los cambios de los trayectos con el horario publicado: node scripts/trayectos.mjs
 import fs from 'node:fs';
 import { planCombined } from '../combine.js';
-import { effort, changeMinutes } from '../cambios.js';
+import { effort, changeMinutes, preferred } from '../cambios.js';
 import { valenciaNow } from '../timetable.js';
 
 const root = new URL('../', import.meta.url);
@@ -28,6 +28,16 @@ for (const [pairs, street] of [[INSIDE, false], [OUTSIDE, true]]) for (const [a,
   else if (street ? !plans.some(outside) : plans.some(outside)) fail(where, street ? 'falta el cambio andando' : 'propone salir a la calle');
   if (plans.some(tight)) fail(where, 'cambio sin tiempo');
   if (plans.some((p, i) => i && effort(p) < effort(plans[i - 1]))) fail(where, 'desordenados');
+}
+// Con un transbordo preferido, ese va delante y no quita los demás.
+for (const [a, b] of [['Patraix', 'Facultats - Manuel Broseta'], ['Facultats - Manuel Broseta', 'Patraix']]) for (const minute of [603, 850, 1037]) {
+  const via = at('Colón').id;
+  const plans = await planCombined(at(a), at(b), stops, ['metro'], { now: { date, minute }, live: false, via });
+  const mine = preferred(plans, via);
+  const where = `${a} a ${b} por Colón, minuto ${minute}`;
+  if (!mine.has(plans[0])) fail(where, 'no sale primero');
+  if (mine.size === plans.length) fail(where, 'faltan las otras opciones');
+  if (plans.some((p, i) => i && mine.has(p) && !mine.has(plans[i - 1]))) fail(where, 'mezclados');
 }
 // Del andén del aeropuerto a la terminal, 3 minutos en total y en los dos sentidos.
 const terminal = { kind: 'place', id: 't', name: 'Terminal', lat: 39.4915, lon: -0.4735 };

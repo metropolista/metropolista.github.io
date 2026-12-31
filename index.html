@@ -100,7 +100,8 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
     <button id="usualSet" class="star" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg><span></span></button>
     <p id="tripStatus" class="muted" role="status"></p>
     <div id="plans"></div>
-    <article id="usual" class="card" hidden></article>
+    <div id="usualHead" hidden><h2>Trayectos favoritos</h2><button id="usualOrder" type="button">Editar</button></div>
+    <div id="usual" hidden></div>
     <article id="usualMore" class="card" aria-label="Otros trayectos favoritos" hidden></article>
     <div id="usualUndo" class="card undo" role="status" hidden></div>
   </section>
