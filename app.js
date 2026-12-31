@@ -204,10 +204,33 @@ function rankUsuals(me, flips) {
 }
 const flipUsual = (r) => { r.back = !r.back; r.flipped = true; renderUsual(); };
 const endsOf = ({ u, back }) => (back ? [u.to, u.from] : [u.from, u.to]).map((x) => find(x.kind, x.id) ?? x);
+/**
+ * Al pasar de la pantalla de trayectos a los viajes de uno se añade un paso al historial, para que «atrás» vuelva a ella y no salga de la app.
+ * La dirección no cambia: cada paso se distingue por su `state`. Los que no llevan (enlaces, otras secciones) vuelven a donde se estaba.
+ */
+function enterTrip() {
+  if (view !== 'trip' || history.state?.trip === 'plans') return;
+  history.replaceState({ trip: 'list', y: scrollY }, '');
+  history.pushState({ trip: 'plans' }, '');
+}
+let left = null; // viaje del que se ha salido con «atrás», por si se vuelve con «adelante»
+addEventListener('popstate', ({ state }) => {
+  if (state?.trip === 'list') {
+    if (trip.from && trip.to) left = { from: trip.from, to: trip.to };
+    delete trip.from; delete trip.to;
+    $('#when').value = 'now'; $('#whenAt').hidden = true;
+  } else if (state?.trip === 'plans' && left && !trip.from && !trip.to) Object.assign(trip, left);
+  else return;
+  saveTrip();
+  if (view !== 'trip' || !location.hash.startsWith('#/ir')) return; // al cambiar de sección lo pinta route()
+  renderTrip();
+  scrollTo(0, state.y ?? 0);
+});
 function openUsual(r) {
   const [from, to] = endsOf(r);
   r.u.opens = [...(r.u.opens ?? []), valenciaNow().minute].slice(-20);
   store(USUALS_KEY, usuals);
+  if (!trip.from || !trip.to) enterTrip();
   Object.assign(trip, { from, to });
   saveTrip();
   $('#when').value = 'now'; $('#whenAt').hidden = true;
@@ -595,7 +618,7 @@ $('#qHere').onclick = aroundMe;
 /* Origen y destino */
 for (const end of ['from', 'to']) {
   finder($(`#${end}`),
-    (s) => { trip[end] = s; saveTrip(); renderTrip(); },
+    (s) => { trip[end] = s; if (trip.from && trip.to) enterTrip(); saveTrip(); renderTrip(); },
     () => { delete trip[end]; planRun++; $('#plans').replaceChildren(); $('#tripStatus').textContent = ''; },
     true);
   const out = $(`#${end}`).closest('.field').querySelector('.results');
