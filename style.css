@@ -299,3 +299,4 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .detail>:is(.helpLinks,#usualHead,#usual,#usualMore,#usualUndo),.detail:not(.editing)>.field{display:none!important}
 .way:empty{display:none}.way{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}.way li{display:flex;align-items:center;gap:10px}.way .badge{flex:none}.way span:last-child{min-width:0}:is(.way,.chain) strong{color:var(--ink)}
 #tripStatus:empty{display:none}
+.toward{margin:4px 0 2px}

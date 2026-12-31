@@ -759,6 +759,9 @@ function rideEnd(l, side) {
   const name = norm(l[`${side}Name`]);
   return stops.find((s) => s.kind === l.mode && s.id === String(id)) ?? (name ? stops.find((s) => s.kind === l.mode && norm(s.name) === name) : null);
 }
+/** Para poner en negrita parte de un texto traducido: `mark` la señala y `bold` hace los trozos. */
+const bold = (text) => text.split(/[\u0001\u0002]/).map((s, i) => (i % 2 ? el('strong', '', s) : s));
+const mark = (s) => `\u0001${s}\u0002`;
 function step(l, target0, i, legs, origin, access) {
   if (l.mode === 'walk') {
     const target = l.toName && l.toName !== target0?.name ? l.toName : l.to ? stationName(l.to) : nameOf(target0);
@@ -771,7 +774,8 @@ function step(l, target0, i, legs, origin, access) {
   const when = l.dep == null ? tr`Hora sin confirmar` : l.time;
   return el('li', '',
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
-    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''}${l.dest ? tr` · dirección ${l.dest}` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
+    l.dest ? el('div', 'toward', ...bold(tr`Destino ${mark(l.dest)}`)) : null, // lo que hay que buscar en el letrero
+    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
 }
 function onFootMark(min) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -821,8 +825,6 @@ function changesText(p) {
 function waySteps(p) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const name = (l, side) => l[`${side}Name`] || stationName(l[side]);
-  const bold = (text) => text.split(/[\u0001\u0002]/).map((s, i) => (i % 2 ? el('strong', '', s) : s));
-  const mark = (s) => `\u0001${s}\u0002`;
   return rides.flatMap((l, i) => {
     const steps = [el('li', '', badge(l.mode, l.line), el('span', '', l.dest ? tr`Destino ${l.dest}` : tr`Hasta ${name(l, 'to')}`))];
     if (i) {

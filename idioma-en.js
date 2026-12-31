@@ -6,7 +6,6 @@ window.IDIOMA.texts = {
   " Puede que no llegues a la salida de las {} en {}.": " You may miss the {} departure at {}.",
   " ni de ": " or ",
   " {} Calculado con {}. Si no coincide, toca tu parada.": " {} Based on {}. If it’s wrong, tap your stop.",
-  " · dirección {}": " · towards {}",
   " · parada {}": " · stop {}",
   ", datos de": ", data from",
   ". Si tienes dudas, puedes": ". If you have questions, you can",

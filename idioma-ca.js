@@ -6,7 +6,6 @@ window.IDIOMA.texts = {
   " Puede que no llegues a la salida de las {} en {}.": " Pot ser que no arribes a l’eixida de les {} en {}.",
   " ni de ": " ni de ",
   " {} Calculado con {}. Si no coincide, toca tu parada.": " {} Calculat amb {}. Si no coincidix, toca la teua parada.",
-  " · dirección {}": " · direcció {}",
   " · parada {}": " · parada {}",
   ", datos de": ", dades:",
   ". Si tienes dudas, puedes": ". Si tens dubtes, pots",
