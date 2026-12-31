@@ -26,6 +26,9 @@ const ADDRESS = new RegExp(`(?:^|[\\s,;:(-])(${WAY})(?:\\s+|(?<=[/.]))(.*?[^\\s,
 const wayOf = (text) => Object.keys(WAYS).find((k) => new RegExp(`^(${WAYS[k]})$`, 'i').test(text.trim()) || norm(text).trim() === k);
 const words = (text) => [...new Set(norm(text).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter((w) => w && !['de', 'del', 'la', 'el', 'els', 'les', 'los', 'las', 'l', 'd', 'i', 'y'].includes(w)))].sort().join(' ');
 
+/** En los portales del Ayuntamiento de València, CartoCiudad llama «Polígono» a los paseos: Neptuno, la Alameda. */
+const named = (list) => (Array.isArray(list) ? list : []).map((a) => (/\.250_/.test(a.id) && /^POL[IÍ]GONO /.test(a.address) ? { ...a, tip_via: 'PASEO', address: a.address.replace(/^\S+/, 'PASEO') } : a));
+
 /**
  * CartoCiudad mezcla los portales del Ayuntamiento con los del Catastro (su `id` lleva «.G46_»), que a veces están mal situados.
  * Fuera los repetidos del Catastro y los que caen lejos de sus números vecinos: Xàtiva 24 sale a 900 m de Xàtiva 22 y 26.
@@ -61,15 +64,27 @@ export function parseAddress(text) {
 export async function findAddress(text) {
   const want = parseAddress(text);
   if (!want) return null;
-  const found = await get(`${CARTO}/candidates`, { q: `${want.way} ${want.street} ${want.number}, ${want.town || 'València'}`, limit: 25, countrycodes: 'es' });
-  const list = trusted(Array.isArray(found) ? found : []).filter((a) => a.provinceCode === '46' && ['portal', 'callejero'].includes(a.type) && !a.address.includes('[')).map((a) => {
+  const got = await door(want);
+  // «Paseo de Neptuno 2, Playa de las Arenas, 46011 València»: con código postal de la ciudad, lo de en medio es el barrio. El 46016 también es de Tavernes Blanques.
+  return !got.place && want.town && /\b460(0[1-9]|1[0-57-9]|2[0-5])\b/.test(want.text) ? door({ ...want, town: '' }) : got;
+}
+async function door(want) {
+  const ask = (way) => get(`${CARTO}/candidates`, { q: `${way}${want.street} ${want.number}, ${want.town || 'València'}`, limit: 25, countrycodes: 'es' });
+  // Los paseos mal llamados «Polígono» solo salen todos si se pregunta sin «paseo».
+  const answers = await Promise.all([ask(`${want.way} `), ...(want.way === 'paseo' ? [ask('')] : [])]);
+  const found = [...new Map(answers.flatMap(named).map((a) => [a.id, a])).values()];
+  const list = trusted(found).filter((a) => a.provinceCode === '46' && ['portal', 'callejero'].includes(a.type) && !a.address.includes('[')).map((a) => {
     const [name, ...rest] = pretty(a.address).split(/, | (?=\()/);
     const detail = rest.join(', ').replace(/[()]/g, '') || a.muni || '';
     const [, way = '', street = name, letter] = name.match(new RegExp(`^(${Object.keys(WAYS).join('|')})\\s+(.*?)(?:\\s+\\d+(\\s\\S{1,2})?)?$`, 'i')) ?? [];
-    return { type: a.type, name, detail, way: wayOf(way), letter, streets: street.split('/').map(words), number: Number(a.portalNumber), lat: Number(a.lat), lon: Number(a.lng) };
+    return { type: a.type, name, detail, way: wayOf(way), letter, second: /\.G\d+_/.test(a.id), streets: street.split('/').map(words), number: Number(a.portalNumber), lat: Number(a.lat), lon: Number(a.lng) };
   });
   const there = (a) => (want.town ? norm(a.detail).includes(norm(want.town)) : norm(a.detail) === 'valencia');
-  const doors = list.filter((a) => a.type === 'portal' && a.number === want.number && a.way === want.way && a.streets.includes(words(want.street)) && there(a) && inside(a));
+  // «Neptú / Neptuno», como lo escribe CartoCiudad, son los dos nombres de la misma calle.
+  const asked = want.street.split('/').map(words).filter(Boolean);
+  const all = list.filter((a) => a.type === 'portal' && a.number === want.number && a.way === want.way && asked.every((s) => a.streets.includes(s)) && there(a) && inside(a));
+  // Si el Ayuntamiento y el Catastro lo sitúan distinto, vale el del Ayuntamiento.
+  const doors = all.some((a) => !a.second) ? all.filter((a) => !a.second) : all;
   // Si solo existe con letra (24 A), es esa puerta.
   const exact = doors.some((a) => !a.letter) ? doors.filter((a) => !a.letter) : doors;
   // Dos portales distintos con la misma dirección: no se elige a ciegas.
@@ -99,7 +114,7 @@ async function carto(q) {
   // Sin el municipio, a veces no devuelve las calles de València.
   const answers = await Promise.allSettled([...(text.includes('valencia') ? [] : [ask(`${q}, València`)]), ask(q)]);
   if (answers.every((x) => x.status === 'rejected')) throw answers[0].reason;
-  const found = answers.flatMap((x) => (Array.isArray(x.value) ? x.value : []));
+  const found = answers.flatMap((x) => named(x.value));
   // Si no se nombra un municipio, València va primero.
   const rank = (a) => (a.muni && a.muniCode !== '46250' && text.includes(norm(a.muni)) ? 0 : a.muniCode === '46250' ? 1 : 2);
   const kind = { portal: 0, callejero: 1, toponimo: 2, poblacion: 3 };

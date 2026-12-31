@@ -15,6 +15,10 @@ const KNOWN = [
   ['Calle Colón 27', 39.4694, -0.3719],
   ['Av. Blasco Ibáñez 13', 39.4793, -0.3641],
   ['Calle de la Paz 5', 39.4736, -0.3744],
+  ['Paseo de Neptuno 2', 39.4632, -0.3235], // los paseos vienen como «Polígono» en CartoCiudad
+  ['Paseo Neptú / Neptuno 2, València', 39.4632, -0.3235], // tal como lo propone la propia app
+  ['Paseo de Neptuno 2, Playa de las Arenas, Valencia 46011', 39.4632, -0.3235],
+  ['Paseo de la Alameda 20', 39.4731, -0.3634],
 ];
 const NONE = ['Calle Hospital 999', 'Calle Inventada 7']; // no existen: mejor decirlo que dar otro sitio
 const NEAR = 80;
