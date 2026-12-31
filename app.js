@@ -370,9 +370,10 @@ function usualCard(r, run) {
   const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
   const then = el('div', 'muted');
   const way = el('ol', 'way');
-  const pass = el('div', 'muted');
+  const pass = btn('', () => { location.hash = `#/tarjetas/${pass.dataset.zone}`; }, 'pass');
+  pass.hidden = true;
   const open = btn('', () => openUsual(r), 'usualOpen', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
-  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, pass, then);
+  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, then);
   const fill = async () => {
     const plans = await soonPlans(from, to, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -381,7 +382,12 @@ function usualCard(r, run) {
     const [main, under] = leaving(p);
     line.replaceChildren(el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
     way.replaceChildren(...waySteps(p));
-    zonesReady.then(() => { pass.textContent = ticketText(p); });
+    zonesReady.then(() => {
+      const text = ticketText(p);
+      pass.hidden = !text;
+      pass.textContent = text;
+      pass.dataset.zone = text && zoneOf(p, zones).replace('A o B', 'A');
+    });
     const { date, minute } = valenciaNow();
     const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -391,7 +397,7 @@ function usualCard(r, run) {
     const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
     if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
   };
-  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r)), fill };
+  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), pass), fill };
 }
 async function renderUsual() {
   $('#usualHead').hidden = !usuals.length;
@@ -759,6 +765,9 @@ function rideEnd(l, side) {
   const name = norm(l[`${side}Name`]);
   return stops.find((s) => s.kind === l.mode && s.id === String(id)) ?? (name ? stops.find((s) => s.kind === l.mode && norm(s.name) === name) : null);
 }
+/** Para poner en negrita parte de un texto traducido: `mark` la señala y `bold` hace los trozos. */
+const bold = (text) => text.split(/[\u0001\u0002]/).map((s, i) => (i % 2 ? el('strong', '', s) : s));
+const mark = (s) => `\u0001${s}\u0002`;
 function step(l, target0, i, legs, origin, access) {
   if (l.mode === 'walk') {
     const target = l.toName && l.toName !== target0?.name ? l.toName : l.to ? stationName(l.to) : nameOf(target0);
@@ -771,7 +780,8 @@ function step(l, target0, i, legs, origin, access) {
   const when = l.dep == null ? tr`Hora sin confirmar` : l.time;
   return el('li', '',
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
-    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''}${l.dest ? tr` · dirección ${l.dest}` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
+    l.dest ? el('div', 'toward', ...bold(tr`Destino ${mark(l.dest)}`)) : null, // lo que hay que buscar en el letrero
+    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
 }
 function onFootMark(min) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -821,8 +831,6 @@ function changesText(p) {
 function waySteps(p) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const name = (l, side) => l[`${side}Name`] || stationName(l[side]);
-  const bold = (text) => text.split(/[\u0001\u0002]/).map((s, i) => (i % 2 ? el('strong', '', s) : s));
-  const mark = (s) => `\u0001${s}\u0002`;
   return rides.flatMap((l, i) => {
     const steps = [el('li', '', badge(l.mode, l.line), el('span', '', l.dest ? tr`Destino ${l.dest}` : tr`Hasta ${name(l, 'to')}`))];
     if (i) {
