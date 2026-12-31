@@ -61,7 +61,7 @@ export function createCards({ box, el, btn }) {
     Object.assign(link, { href: `https://www.metrovalencia.es/${FARES[lang]}/`, target: '_blank', rel: 'noopener' });
 
     box.replaceChildren(
-      el('h2', '', tr`Qué billete comprar`),
+      el('h2', '', tr`Qué billete necesitas`),
       el('p', '', tr`Compras una tarjeta vacía una sola vez y la recargas con uno de estos billetes.`),
       el('div', 'zoneBar', el('span', 'muted', tr`Zona: A es València y +, el aeropuerto`), map), chips,
       el('article', 'card', el('h3', '', tr`¿SUMA 10 o TuiN?`),

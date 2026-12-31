@@ -28,7 +28,7 @@ input{width:100%;font:inherit;color:inherit;background:var(--field);border:1px s
 .results p{margin:0;padding:12px}
 .muted{color:var(--muted);font-size:.875rem}.foot{margin-top:24px}.foot a{color:var(--accent)}
 #favs,#plans{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:14px}
-.tripBar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0}
+.tripBar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:8px 0}.tripBar select{min-width:0;field-sizing:content}
 .quiet{font:inherit;color:var(--muted);background:transparent;border:0;min-height:44px;padding:0 2px;cursor:pointer;text-align:right}
 .quiet option{color:var(--ink);background:var(--card)}
 .card{background:var(--card);border:1px solid var(--cardline);box-shadow:var(--lift);border-radius:14px;padding:14px}
@@ -150,19 +150,16 @@ button:disabled{opacity:.6;cursor:default}
 @media (max-width:350px){.dots{display:none}.dep{gap:8px}}
 .path li.more::before,.path li.more::after{display:none}.path li.more button{color:var(--more)}
 nav{z-index:3}
-.whenBar{display:flex;align-items:center;gap:10px;margin-top:8px;min-height:44px}#when{text-align:left;flex:none}
-#whenAt{flex:1;min-width:0;min-height:44px;padding:8px 10px}
 #splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:var(--bg);pointer-events:none;animation:out .35s .85s ease-in both}
 #splash>svg{width:148px;height:148px;animation:rise .5s ease-out both}#splash>span{display:grid;justify-items:center;line-height:1.15;animation:rise .5s .12s ease-out both}
 #splash .name{justify-self:center;font-size:2.7rem}#splash .name svg{height:12px;margin:3px 0 8px}#splash .tag{font-size:1.05rem}
 @keyframes out{to{opacity:0;visibility:hidden}}@keyframes rise{from{opacity:0;transform:translateY(10px)}}
 @media (prefers-reduced-motion:reduce){#splash>*{animation:none!important}}
-.whenBar{flex-wrap:wrap;gap:4px 8px}#whenAt{flex:1 0 196px;font-size:.9375rem;padding:8px}
+#when{text-align:left}#whenAt{flex:1 0 100%;min-width:0;min-height:44px;font-size:.9375rem;padding:8px}
 .results .starred{display:flex;align-items:stretch}.results .starred>button:first-child{flex:1;min-width:0}
 .results .star{flex:none;width:52px;display:grid;place-items:center;padding:0}
 .star{color:var(--more)}.star svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.star[aria-pressed=true] svg{fill:currentColor}
 .nearby{display:block;margin-top:2px;font-size:.875rem;font-weight:600;color:var(--more)}
-#usualSet{display:flex;align-items:center;gap:8px;border:0;padding:6px 2px;font-size:.9375rem}
 /* Los botones van encima, en la esquina: solo les hacen sitio el destino y el origen; lo demás ocupa todo el ancho. */
 .usualCard{display:grid;grid-template-columns:1fr 44px 34px;gap:8px;align-items:start}.usualCard>*{grid-row:1}.usualCard>.usualOpen{grid-column:1/-1}.usualCard>.flip{grid-column:2}.usualCard>.star{grid-column:3}.usualOpen>h3,.usualOpen>h3+.muted{padding-right:94px}.usualOpen>h3{margin:0;font-size:1.1rem}
 #usualHead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}#usualHead h2{margin:0}#usualHead[hidden]{display:none}
@@ -293,3 +290,12 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .stepper output{width:76px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .viaSet{display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:8px;padding:6px 12px;font-size:.875rem;text-align:left}.order.days .viaSet{width:auto;justify-content:flex-start;background:var(--fill);border:1px solid var(--edge)}.viaSet::after{content:"";width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg)}.via p{margin:0}.via>p,.via>h2{flex:none}
 .via>p:empty{display:none}
+/* Detalle de un trayecto o de una parada: su nombre y una X, sin el menú de abajo ni el buscador */
+.sub nav{display:none}.sub{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.subHead{display:flex;align-items:flex-start;gap:6px}.subHead>div{flex:1;min-width:0;overflow-wrap:anywhere}.subHead h2{font-size:1.35rem;line-height:1.2}
+.close,#usualSet{flex:none;width:44px;padding:0;display:grid;place-items:center}#usualSet{border:0}
+.close svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+#tripEdit{border:0;background:none;padding:12px 8px;margin:-12px 0;color:var(--more);font-weight:600}.editing #tripEdit{display:none}
+.detail>:is(.helpLinks,#usualHead,#usual,#usualMore,#usualUndo),.detail:not(.editing)>.field{display:none!important}
+.way:empty{display:none}.way{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}.way li{display:flex;align-items:center;gap:10px}.way .badge{flex:none}.way span:last-child{min-width:0}:is(.way,.chain) strong{color:var(--ink)}
+#tripStatus:empty{display:none}

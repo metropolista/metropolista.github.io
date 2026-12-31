@@ -217,18 +217,28 @@ function enterTrip() {
   history.pushState({ trip: 'plans' }, '');
 }
 let left = null; // viaje del que se ha salido con «atrás», por si se vuelve con «adelante»
-addEventListener('popstate', ({ state }) => {
+addEventListener('popstate', onStep);
+function onStep({ state }) {
   if (state?.trip === 'list') {
     if (trip.from && trip.to) left = { from: trip.from, to: trip.to };
     delete trip.from; delete trip.to;
     $('#when').value = 'now'; $('#whenAt').hidden = true;
+    editing = false;
   } else if (state?.trip === 'plans' && left && !trip.from && !trip.to) Object.assign(trip, left);
   else return;
   saveTrip();
   if (view !== 'trip' || !location.hash.startsWith('#/ir')) return; // al cambiar de sección lo pinta route()
   renderTrip();
+  if (!detail) renderUsual();
   scrollTo(0, state.y ?? 0);
-});
+}
+/** La X del detalle de un trayecto: lo mismo que «atrás». Si se ha llegado por un enlace o desde una parada, debajo no hay lista a la que volver y se pone aquí. */
+$('#tripClose').onclick = () => {
+  if (history.state?.trip === 'plans') { history.back(); return; }
+  history.replaceState({ trip: 'list' }, '');
+  onStep({ state: history.state });
+};
+$('#tripEdit').onclick = () => { editing = true; renderTrip(); };
 function openUsual(r) {
   const [from, to] = endsOf(r);
   if (!trip.from || !trip.to) enterTrip();
@@ -236,7 +246,6 @@ function openUsual(r) {
   saveTrip();
   $('#when').value = 'now'; $('#whenAt').hidden = true;
   renderTrip();
-  scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 /** Estrella rellena, siempre a la derecha: al tocarla se quita el trayecto, con unos segundos para deshacerlo. */
 function usualStar(r) {
@@ -360,19 +369,19 @@ function usualCard(r, run) {
   const [from, to] = endsOf(r);
   const line = el('div', 'usualLine', el('span', 'muted', tr`Calculando…`));
   const then = el('div', 'muted');
-  const change = el('div', 'muted'); // solo si hay un transbordo preferido: así se ve si este viaje lo cumple
+  const way = el('ol', 'way');
+  const pass = el('div', 'muted');
   const open = btn('', () => openUsual(r), 'usualOpen', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
-  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, change, then);
+  open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, pass, then);
   const fill = async () => {
     const plans = await soonPlans(from, to, trip.mode).catch(() => []);
     if (run !== usualRun) return;
     const p = plans.find((x) => x.confirmed);
     if (!p) { line.replaceChildren(el('span', 'muted', noTrips(trip.mode))); return; }
-    const rides = p.legs.filter((l) => l.mode !== 'walk');
     const [main, under] = leaving(p);
-    line.replaceChildren(...rides.map((l) => badge(l.mode, l.line)),
-      el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
-    if (r.u.via) change.textContent = changesText(p);
+    line.replaceChildren(el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
+    way.replaceChildren(...waySteps(p));
+    zonesReady.then(() => { pass.textContent = ticketText(p); });
     const { date, minute } = valenciaNow();
     const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
     if (run !== usualRun) return;
@@ -402,10 +411,10 @@ async function renderUsual() {
 function usualToggle() {
   const b = $('#usualSet');
   const ready = trip.from && trip.to && !trip.from.here && !trip.to.here && key(trip.from) !== key(trip.to);
-  b.hidden = !ready;
+  b.hidden = !ready || editing;
   const on = ready && usuals.some((u) => sameTrip(u, trip));
   b.setAttribute('aria-pressed', !!on);
-  b.lastChild.textContent = on ? tr`Trayecto favorito` : tr`Añadir a favoritos`;
+  b.setAttribute('aria-label', tr`Trayecto favorito`);
 }
 
 const redraw = () => { renderHome(); refreshBoards(); };
@@ -515,6 +524,12 @@ function renderHome() {
     ...(favs.length ? [] : [el('div', 'card welcome', el('h2', '', tr`Empieza por tus paradas`), el('p', 'muted', tr`Búscalas arriba por su nombre o escribe una dirección para ver las que tiene cerca. También puedes partir de donde estás.`), btn(tr`Ver paradas cerca de mí`, aroundMe, 'main'))]));
 }
 
+/** Cierra la ficha de una parada y vuelve a donde se estaba. Si la app se ha abierto en ella, a Paradas. */
+function closeStop() {
+  const b = btn('', () => { if (history.state?.direct) location.replace('#/'); else history.back(); }, 'close', tr`Cerrar`);
+  b.innerHTML = $('#tripClose').innerHTML;
+  return b;
+}
 function renderStop(kind, id) {
   boards = [];
   const s = find(kind, id);
@@ -528,7 +543,7 @@ function renderStop(kind, id) {
   });
   const corner = el('div', 'corner');
   box.replaceChildren(
-    el('h2', '', s.name), el('div', 'muted', describe(s)),
+    el('div', 'subHead', el('div', '', el('h2', '', s.name), el('div', 'muted', describe(s))), closeStop()),
     el('div', 'actions stopActions', btn(tr`Salir de aquí`, go('from'), 'main'), btn(tr`Ir aquí`, go('to')), fav),
     el('article', 'card', el('div', 'top', el('div', 'muted', tr`Salidas`), corner), notices(s), board(s, 7, corner)),
     ...accessCard(s),
@@ -653,7 +668,7 @@ $('#qHere').onclick = aroundMe;
 /* Origen y destino */
 for (const end of ['from', 'to']) {
   finder($(`#${end}`),
-    (s) => { trip[end] = s; if (trip.from && trip.to) enterTrip(); saveTrip(); renderTrip(); },
+    (s) => { trip[end] = s; if (trip.from && trip.to) { editing = false; enterTrip(); } saveTrip(); renderTrip(); },
     () => { delete trip[end]; planRun++; $('#plans').replaceChildren(); $('#tripStatus').textContent = ''; },
     true);
   const out = $(`#${end}`).closest('.field').querySelector('.results');
@@ -768,7 +783,7 @@ function onFootMark(min) {
   return mark;
 }
 let zones = null; // zona tarifaria de cada estación
-loadZones().then((z) => { zones = z; }, () => {});
+const zonesReady = loadZones().then((z) => { zones = z; }, () => {});
 const ZONE_TEXT = {
   A: tr`Todo el recorrido se puede hacer dentro de la zona A.`,
   B: tr`Todo el recorrido se puede hacer dentro de la zona B.`,
@@ -787,7 +802,7 @@ function openZone(zone, rides) {
   dialog.append(...[el('h2', '', tr`Zona ${zoneName(zone)}`), el('p', '', metro ? ZONE_TEXT[zone] : tr`Toda la EMT está en la zona A.`),
     metro && bus ? el('p', '', `${tr`Combina metro y bus: el sencillo de metro y la TuiN no sirven en el bus.`} ${changes > 1 ? tr`Con SUMA solo es gratis un transbordo; los demás pueden gastar otro viaje.` : tr`Con SUMA vale el mismo viaje si cambias antes de 90 minutos.`}`) : null,
     metro && !bus ? el('p', 'muted', tr`Con TuiN no hay que elegir zona: vale para todo el metro y el tranvía.`) : null,
-    metro ? btn(tr`Ver las zonas en el plano`, () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, btn(tr`Qué billete comprar`, () => { dialog.close(); location.hash = `#/tarjetas/${zone === 'A o B' ? 'A' : zone}`; }), btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
+    metro ? btn(tr`Ver las zonas en el plano`, () => { dialog.close(); location.hash = '#/plano/zonas'; }) : null, btn(tr`Qué billete necesitas`, () => { dialog.close(); location.hash = `#/tarjetas/${zone === 'A o B' ? 'A' : zone}`; }), btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -795,14 +810,42 @@ function openZone(zone, rides) {
 }
 function changesText(p) {
   const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
-  return changes.length ? tr`Transbordo en ${new Intl.ListFormat(locale).format(changes)}` : tr`Sin transbordo`;
+  if (!changes.length) return el('span', 'muted', tr`Sin transbordo`);
+  // La estación, en negrita. La plantilla recibe los nombres para que cada idioma ponga bien lo de delante.
+  const names = new Intl.ListFormat(locale).format(changes);
+  const text = tr`Transbordo en ${names}`;
+  const at = text.lastIndexOf(names);
+  return el('span', 'muted', text.slice(0, at), ...new Intl.ListFormat(locale).formatToParts(changes).map((x) => (x.type === 'element' ? el('strong', '', x.value) : x.value)), text.slice(at + names.length));
+}
+/** El viaje en corto, en el orden en que se hace: cada línea con el destino que lleva en el letrero y, entre medias, dónde se cambia. */
+function waySteps(p) {
+  const rides = p.legs.filter((l) => l.mode !== 'walk');
+  const name = (l, side) => l[`${side}Name`] || stationName(l[side]);
+  const bold = (text) => text.split(/[\u0001\u0002]/).map((s, i) => (i % 2 ? el('strong', '', s) : s));
+  const mark = (s) => `\u0001${s}\u0002`;
+  return rides.flatMap((l, i) => {
+    const steps = [el('li', '', badge(l.mode, l.line), el('span', '', l.dest ? tr`Destino ${l.dest}` : tr`Hasta ${name(l, 'to')}`))];
+    if (i) {
+      const [off, on] = [name(rides[i - 1], 'to'), name(l, 'from')];
+      steps.unshift(el('li', 'muted', el('span', '', ...bold(off === on ? tr`Transbordo en ${mark(off)}` : tr`Transbordo en ${mark(off)}, a pie hasta ${mark(on)}`))));
+    }
+    return steps;
+  });
+}
+/** Billete que hace falta, en corto; vacío si no se sabe. En el bus no valen los de Metrovalencia, y SUMA sirve para todo. */
+function ticketText(p) {
+  const zone = zones && zoneOf(p, zones);
+  if (!zone) return '';
+  const uses = (mode) => p.legs.some((l) => l.mode === mode);
+  if (!uses('metro')) return tr`Billete EMT o SUMA`;
+  return uses('bus') ? tr`Billete SUMA de zona ${zoneName(zone)}` : tr`Billete de zona ${zoneName(zone)}`;
 }
 function planCard(p, target = trip.to, origin = trip.from) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const first = rides[0];
   const chain = el('div', 'chain');
   rides.forEach((l, i) => chain.append(...(i ? ['→'] : []), badge(l.mode, l.line)));
-  chain.append(el('span', 'muted', changesText(p)));
+  chain.append(changesText(p));
   const walk = p.legs[0].mode === 'walk' ? p.legs[0].min : 0;
   const later = p.base != null; // para otra hora: se dice cuándo, no cuánto falta
   const last = p.legs.at(-1);
@@ -823,7 +866,22 @@ async function startTrip(b, p, from, to) {
   } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
 }
+let detail = false; // se ve un trayecto concreto, en su propia pantalla
+let editing = false; // cambiando el origen o el destino sin salir de ella
+/** El menú de abajo solo está en las pantallas principales: el detalle de un trayecto o de una parada se cierra con su X. */
+const frame = () => document.body.classList.toggle('sub', view === 'stop' || (view === 'trip' && detail));
 function renderTrip() {
+  const before = detail;
+  const both = trip.from && trip.to;
+  if (both && key(trip.from) === key(trip.to)) editing = true;
+  detail = !!both || (detail && editing);
+  $('#trip').classList.toggle('detail', detail);
+  $('#trip').classList.toggle('editing', editing);
+  $('#tripHead').hidden = !detail;
+  $('#tripName').textContent = editing || !both ? tr`Cambiar trayecto` : tr`A ${nameOf(trip.to)}`;
+  $('#tripFrom').textContent = editing || !both ? '' : tr`Desde ${nameOf(trip.from)}`;
+  frame();
+  if (detail && !before) scrollTo(0, 0);
   for (const end of ['from', 'to']) $(`#${end}`).value = trip[end] ? nameOf(trip[end]) : '';
   $('#plans').replaceChildren();
   return calculate();
@@ -968,8 +1026,9 @@ const guide = createGuide({ box: $('#guide'), el, btn, badge, trips: () => usual
 
 /* Navegación */
 let view = 'home';
+if (location.hash.startsWith('#/parada/') && !history.state) history.replaceState({ direct: true }, ''); // la app se ha abierto en una parada
 onPosition(() => {
-  if (view === 'trip') renderUsual();
+  if (view === 'trip' && !detail) renderUsual();
   const settings = document.querySelector('.prefs[open]');
   if (view === 'home' && orderNow() !== shownOrder && (settings || (!handled && scrollY < 50 && !document.querySelector('dialog[open]')))) redraw();
 });
@@ -996,6 +1055,8 @@ function route() {
   document.querySelectorAll('.results').forEach((r) => { r.hidden = true; });
   $('#planBtn').setAttribute('aria-pressed', view === 'plan');
   boards = [];
+  if (view !== 'trip') detail = editing = false;
+  frame();
   ongoing();
   document.body.classList.toggle('onPlan', ['plan', 'cards', 'guide'].includes(view));
   if (view === 'plan' && stops.length) plan.show(stops, kind === 'zonas');
@@ -1015,7 +1076,7 @@ function route() {
   if (sections[view]) store(LAST_KEY, sections[view]);
   refreshBoards();
 }
-const refresh = () => (view === 'trip' ? Promise.all([renderUsual(), chosenTime() && $('#plans').children.length ? null : calculate()]) : view === 'near' ? near.refresh() : view === 'home' ? Promise.all([locate(), refreshBoards()]) : refreshBoards());
+const refresh = () => (view === 'trip' ? Promise.all([detail ? null : renderUsual(), chosenTime() && $('#plans').children.length ? null : calculate()]) : view === 'near' ? near.refresh() : view === 'home' ? Promise.all([locate(), refreshBoards()]) : refreshBoards());
 
 /* Versión de la app: se compara cada archivo en uso con el publicado */
 const running = new Map(); // archivo: su versión (ETag) al abrir la app

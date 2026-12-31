@@ -69,35 +69,37 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
     <ul id="nearStops"></ul>
   </section>
   <section id="trip" hidden>
+    <div id="tripHead" class="subHead" hidden>
+      <div><h2 id="tripName"></h2><div class="muted"><span id="tripFrom"></span> <button id="tripEdit" type="button">Cambiar</button></div></div>
+      <button id="usualSet" class="star" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg></button>
+      <button id="tripClose" class="close" type="button" aria-label="Cerrar" title="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
     <div class="field">
       <label for="from">Origen</label>
       <input id="from" type="search" placeholder="Calle, lugar, estación o parada" autocomplete="off">
       <ul class="results" hidden></ul>
     </div>
     <div class="tripBar">
-      <button id="swap" type="button">⇅ Intercambiar</button>
+      <button id="swap" class="flip" type="button" aria-label="Intercambiar origen y destino" title="Intercambiar origen y destino">⇅</button>
+      <select id="when" class="quiet" aria-label="Cuándo">
+        <option value="now">Salir ahora</option>
+        <option value="leave">Salir a las…</option>
+        <option value="arrive">Llegar antes de…</option>
+      </select>
       <select id="mode" class="quiet" aria-label="Medio de transporte">
         <option value="both">Metro y bus</option>
         <option value="metro">Solo metro</option>
         <option value="bus">Solo bus</option>
         <option value="access">Metro accesible</option>
       </select>
+      <input id="whenAt" type="datetime-local" aria-label="Día y hora" hidden>
     </div>
     <div class="field">
       <label for="to">Destino</label>
       <input id="to" type="search" placeholder="Calle, lugar, estación o parada" autocomplete="off">
       <ul class="results" hidden></ul>
     </div>
-    <div class="whenBar">
-      <select id="when" class="quiet" aria-label="Cuándo">
-        <option value="now">Salir ahora</option>
-        <option value="leave">Salir a las…</option>
-        <option value="arrive">Llegar antes de…</option>
-      </select>
-      <input id="whenAt" type="datetime-local" aria-label="Día y hora" hidden>
-    </div>
-    <div class="helpLinks"><a class="btn" href="#/tren">Qué tren coger</a><a class="btn" href="#/tarjetas">Qué billete comprar</a></div>
-    <button id="usualSet" class="star" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg><span></span></button>
+    <div class="helpLinks"><a class="btn" href="#/tren">Qué tren coger</a><a class="btn" href="#/tarjetas">Qué billete necesitas</a></div>
     <p id="tripStatus" class="muted" role="status"></p>
     <div id="plans"></div>
     <div id="usualHead" hidden><h2>Trayectos favoritos</h2><button id="usualOrder" type="button">Editar</button></div>
