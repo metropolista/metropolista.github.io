@@ -69,9 +69,41 @@ export function parseBus(text) {
 // Dirección del intermediario de api/metro.mjs en Vercel. Vacía: metro sin retrasos.
 export const LIVE_API = 'https://metropolista-app.vercel.app';
 
-/** Llegadas de metro con retrasos, según la web de Metrovalencia. */
-export async function fetchMetroLive(id) {
-  return (await get(`${LIVE_API}/api/metro?id=${encodeURIComponent(id)}`, 10000)).json();
+const TOGETHER = 50; // ms que se espera para juntar en una petición las estaciones que se piden a la vez
+const GROUP = 12; // el máximo que admite api/metro.mjs
+let queue = null; // estación: { p, ok, no }
+const liveAlone = async (id) => (await get(`${LIVE_API}/api/metro?id=${encodeURIComponent(id)}`, 10000)).json();
+
+/** Llegadas de metro con retrasos, según la web de Metrovalencia. Si una estación falla, solo falla la suya. */
+export function fetchMetroLive(id) {
+  if (!queue) {
+    const mine = queue = new Map();
+    setTimeout(() => {
+      queue = null;
+      const ids = [...mine.keys()].sort();
+      while (ids.length) askTogether(ids.splice(0, GROUP), mine);
+    }, TOGETHER);
+  }
+  if (!queue.has(id)) {
+    const one = {};
+    one.p = new Promise((ok, no) => Object.assign(one, { ok, no }));
+    queue.set(id, one);
+  }
+  return queue.get(id).p;
+}
+async function askTogether(ids, waiting) {
+  // Una sola va como siempre: así comparte la copia de Vercel con las demás visitas.
+  if (ids.length === 1) { liveAlone(ids[0]).then(waiting.get(ids[0]).ok, waiting.get(ids[0]).no); return; }
+  try {
+    const { stations } = await (await get(`${LIVE_API}/api/metro?ids=${ids.map(encodeURIComponent).join()}`, 10000)).json();
+    for (const id of ids) {
+      const { ok, no } = waiting.get(id);
+      const got = stations[id];
+      if (got?.deps) ok(got);
+      else if (got) no(new Error(got.error));
+      else liveAlone(id).then(ok, no); // tardaba más que las otras
+    }
+  } catch (e) { for (const id of ids) waiting.get(id).no(e); }
 }
 
 export async function fetchDepartures(stop, limit) {

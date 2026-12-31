@@ -52,6 +52,8 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   let deps = planned;
   let live = null; // { minute, deps } o null si no hay datos en directo
   let updating = false;
+  let onScreen = false; // el directo solo se pide si la parada se ve o está a punto de verse
+  let owed = true; // falta pedirlo: se hará en cuanto se vea
   let follow = true; // sigue la hora mientras no se deslice
   let only = null; // { line, dest }: solo esa línea y destino
   let saved = choice.get()?.length ? new Set(choice.get()) : null; // «línea|destino» elegidos para esta parada
@@ -281,6 +283,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   async function updateLive() {
     if (!getLive || updating) return;
     updating = true;
+    owed = false;
     try {
       const got = await getLive();
       live = { deps: got.deps, minute: valenciaNow().minute };
@@ -288,6 +291,16 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     updating = false;
     combine();
     if (follow) home(); else { from = clampFrom(from); draw(); }
+  }
+  const watcher = new IntersectionObserver((seen) => {
+    onScreen = seen.at(-1).isIntersecting;
+    if (onScreen && owed) updateLive();
+  }, { rootMargin: '400px 0px' });
+  /** Refresco del directo. Fuera de la pantalla se deja pendiente y, a la segunda, se quitan los minutos antiguos. */
+  function refreshLive() {
+    if (onScreen) return updateLive();
+    if (owed && live) { live = null; combine(); if (follow) home(); else draw(); }
+    owed = true;
   }
   function home() {
     follow = true;
@@ -371,12 +384,12 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
 
   return {
     day, body, status,
-    start: () => { drawBar(); updateLive(); return show(date); },
+    start: () => { drawBar(); watcher.observe(body); return show(date); },
     /** Cada refresco: actualiza los minutos y, si nadie ha deslizado, avanza al siguiente metro. */
     tick: () => {
       if (follow && date !== valenciaNow().date) show(valenciaNow().date);
       else if (follow) home(); else draw();
-      return updateLive();
+      return refreshLive();
     },
   };
 }
