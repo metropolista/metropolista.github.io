@@ -1,7 +1,9 @@
 name: Actualizar horarios
 on:
   schedule:
-    - cron: '17 3 * * *'
+    # Dos horas: GitHub a veces se salta o retrasa una.
+    - cron: '23 3 * * *'
+    - cron: '41 7 * * *'
   workflow_dispatch:
 permissions:
   contents: write
