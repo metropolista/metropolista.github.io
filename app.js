@@ -20,7 +20,7 @@ import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
-import { exitFor, exitsReady } from './salidas.js';
+import { exitFor, exitsReady, exitsToShow, openExits } from './salidas.js';
 import { tr, lang, locale } from './i18n.js';
 import { changed } from './tiempos.js';
 import { changesAt, preferred, preferredFirst } from './cambios.js';
@@ -775,11 +775,14 @@ function step(l, target0, i, legs, origin, access) {
     const where = /transit link|street/i.test(target) ? tr`la parada` : target;
     const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
     // Solo al salir a la calle; con «Metro accesible» manda el ascensor.
-    const exit = i && !access && legs[i - 1].mode === 'metro' && legs[i + 1]?.mode !== 'metro' ? exitFor(a?.id, z) : null;
+    const out = i && !access && legs[i - 1].mode === 'metro' && legs[i + 1]?.mode !== 'metro';
+    const exit = out ? exitFor(a?.id, z) : null;
+    const unnamed = out && !exit ? exitsToShow(a?.id, z) : null;
     const [one, other] = exit?.names ?? [];
     return el('li', '',
       exit ? el('div', 'toward', ...bold(other ? tr`Sal por ${mark(one)} o ${mark(other)}` : tr`Sal por ${mark(one)}`)) : null,
-      tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(exit ? { ...a, lat: exit.lat, lon: exit.lon } : a, z, where, access) : null);
+      unnamed ? el('div', 'toward', btn(tr`Ver por qué salida salir`, () => openExits({ el, btn }, a, z, where, unnamed), 'exitBtn')) : null,
+      tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(exit || unnamed ? { ...a, lat: (exit ?? unnamed[0]).lat, lon: (exit ?? unnamed[0]).lon } : a, z, where, access) : null);
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
