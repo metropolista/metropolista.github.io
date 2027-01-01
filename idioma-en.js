@@ -669,5 +669,20 @@ window.IDIOMA.texts = {
   "El navegador no deja guardar. No se ha cambiado nada.": "The browser won’t allow saving. Nothing has been changed.",
   "Copia recuperada: {}": "Backup restored: {}",
   "Copia recuperada": "Backup restored",
-  "Si haces una copia de seguridad en los ajustes, el archivo lleva tus lugares con su dirección, tus trayectos, tus paradas y los ajustes. Se crea en tu móvil y Metropolista no lo recibe: lo guardas o lo envías tú. Quien tenga el archivo puede leerlo.": "If you make a backup in settings, the file contains your places with their addresses, your trips, your stops and your settings. It is created on your phone and Metropolista never receives it: you save it or send it yourself. Anyone who has the file can read it."
+  "Si haces una copia de seguridad en los ajustes, el archivo lleva tus lugares con su dirección, tus trayectos, tus paradas y los ajustes. Se crea en tu móvil y Metropolista no lo recibe: lo guardas o lo envías tú. Quien tenga el archivo puede leerlo.": "If you make a backup in settings, the file contains your places with their addresses, your trips, your stops and your settings. It is created on your phone and Metropolista never receives it: you save it or send it yourself. Anyone who has the file can read it.",
+  "Buscando la siguiente combinación…": "Finding the next connection…",
+  "Has perdido el bus de las {}": "You missed the {} bus",
+  "Has perdido el metro de las {}": "You missed the {} metro",
+  "Lo he cogido": "I caught it",
+  "No se ha encontrado otra combinación ahora mismo.": "No other connection found right now.",
+  "No se ha podido buscar otra combinación. Se reintentará solo.": "Couldn’t look for another connection. It will retry automatically.",
+  "No se ha podido. Reintentar": "That didn’t work. Try again",
+  "No, lo he perdido": "No, I missed it",
+  "Parece que has perdido el bus de las {}": "It looks like you missed the {} bus",
+  "Parece que has perdido el metro de las {}": "It looks like you missed the {} metro",
+  "Seguir por aquí": "Go this way",
+  "Siguiente combinación desde {}": "Next connection from {}",
+  "Ver la siguiente combinación": "See the next connection",
+  "¿Has cogido el bus de las {} en {}?": "Did you catch the {} bus at {}?",
+  "¿Has cogido el metro de las {} en {}?": "Did you catch the {} metro at {}?"
 };

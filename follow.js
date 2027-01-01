@@ -13,6 +13,9 @@ const MIN = 60000;
 const PRECISE = 100; // metros de error máximo para fiarse de la ubicación
 const FRESH = 30000; // lo que vale una ubicación
 const TRUST_TAP = MIN; // tras corregir a mano, el GPS espera un poco
+const GONE = 1.5 * MIN; // lo que se espera tras la hora de salida para dar el metro o el bus por perdido
+const ASK = 15 * MIN; // lo que se sigue preguntando, como poco: en un tramo corto se tarda menos en mirar el móvil que en llegar
+const AGAIN = 30000; // cada cuánto se vuelven a buscar las combinaciones
 
 /**
  * Puntos del trayecto en orden. Cada uno: { key, name, lat, lon, arr, dep, wait, edge }.
@@ -102,8 +105,36 @@ export function match(nodes, fix, near) {
   return best && { i: best.i, f: best.f };
 }
 
-export function createFollow({ $, el, btn, badge, onChange }) {
-  let trip = null; // { nodes, anchor, by, to }
+/** Si en el punto `k` se sube a un metro o a un bus, y si es después de haber bajado de otro. */
+const boards = (nodes, k) => nodes[k].wait && !!nodes[k].edge && nodes[k].edge.mode !== 'walk';
+const isChange = (nodes, k) => boards(nodes, k) && nodes.slice(0, k).some((n) => n.edge.mode !== 'walk');
+/**
+ * Cómo va la próxima subida, sea un transbordo o la primera: { j, kind } o null si no hay nada que decir.
+ * `missed`: se sabe que se seguía en la estación cuando ya había salido, por la ubicación o porque lo ha dicho la persona (`lost`).
+ * `late`: con lo que se sabe, se llega cuando ya ha salido. `ask`: un transbordo que ya ha salido y no consta si se ha cogido; solo se pregunta.
+ * `took`: último punto en el que la persona ha dicho que ha subido.
+ */
+export function changeState({ nodes, anchor, by, took = -1, lost = -1 }, now, sure) {
+  const left = nodes.map((n, k) => k).filter((k) => k > took && boards(nodes, k) && (k > anchor.i || (k === anchor.i && !anchor.f)));
+  if (left.includes(lost)) return { j: lost, kind: 'missed' };
+  const [j] = left;
+  if (j === anchor.i && by !== 'time' && anchor.at > nodes[j].dep + GONE) return { j, kind: 'missed' };
+  const est = project(nodes, anchor);
+  const gone = sure ? undefined : left.filter((k) => isChange(nodes, k) && now >= est[k].dep + MIN / 2).at(-1); // si se ha cogido el último, también los de antes
+  if (gone != null) {
+    let end = gone + 1;
+    while (end < nodes.length - 1 && !nodes[end].wait && nodes[end].edge.mode !== 'walk') end++;
+    return now < Math.max(est[end].arr, est[gone].dep + ASK) ? { j: gone, kind: 'ask' } : null;
+  }
+  const late = left.find((k) => k > anchor.i && est[k].arr > nodes[k].dep + MIN);
+  return late == null ? null : { j: late, kind: 'late' };
+}
+/** El trayecto con otra combinación a partir del punto `j`. */
+export const rejoin = (nodes, j, rest) => [...nodes.slice(0, j), { ...rest[0], arr: nodes[j].arr }, ...rest.slice(1)];
+
+/** `onward` busca cómo seguir desde una parada: { list: [{ plan, main, under, arrive, steps(), chain() }], note }. `nodesOf` da los puntos de uno de esos viajes. */
+export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
+  let trip = null; // { nodes, anchor, by, to, access, goal, mode, via, took, lost }
   let fix = null; // última ubicación precisa: { at, accuracy, on }
   let problem = '';
   let watch = null;
@@ -111,6 +142,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
   let lock = null;
   let asking = false;
   let warned = -1;
+  let next = null; // combinaciones para seguir: { id, at, list, note, pick, busy, failed }
   let all = false; // enseñar también las paradas que ya quedan atrás
   const box = $('#follow');
   try { trip = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin trayecto guardado */ }
@@ -128,11 +160,12 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     if (trip.by === 'tap' && Date.now() - trip.anchor.at < TRUST_TAP) return;
     const now = Date.now();
     const here = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
-    const p = match(trip.nodes, here, positionAt(project(trip.nodes, trip.anchor), now, trip.anchor.i));
+    const p = match(trip.nodes, here, where(now));
     fix = { at: now, accuracy: coords.accuracy, on: !!p };
     if (p) {
       trip.anchor = { ...p, at: now };
       trip.by = 'gps';
+      if (p.i > trip.lost) delete trip.lost;
       trip.seen = now;
       save();
     }
@@ -226,27 +259,113 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const base = trip.by === 'gps' ? tr`el horario y tu última posición, de las ${hour(trip.seen)}` : trip.by === 'tap' ? tr`el horario y la parada que marcaste a las ${hour(trip.anchor.at)}` : tr`el horario`;
     return el('p', 'guess', el('strong', '', tr`Estimación, puede fallar.`), tr` ${why} Calculado con ${base}. Si no coincide, toca tu parada.`);
   }
+  /** Dónde se está: si se ha perdido el transbordo, todavía en la estación. */
+  function where(now, sure = false) {
+    const st = changeState(trip, now, sure);
+    if (st?.kind === 'missed') return { i: st.j, f: 0 };
+    if (sure && !trip.anchor.f) return { i: trip.anchor.i, f: 0 }; // el GPS dice que sigue en la parada
+    return positionAt(project(trip.nodes, trip.anchor), now, trip.anchor.i);
+  }
+  function took(j) { trip.took = j; delete trip.lost; next = null; if (trip.anchor.i <= j && !sureNow(Date.now())) { const d = trip.nodes[j].dep; trip.anchor = { i: j, f: 0.01, at: d + 0.01 * (trip.nodes[j + 1].arr - d) }; trip.by = 'tap'; } save(); draw(); }
+  function lose(j) { trip.lost = j; trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }
+  /** El destino. Un trayecto empezado con una versión anterior no lo lleva aparte. */
+  function target() {
+    if (trip.goal) return trip.goal;
+    const { key, name, lat, lon } = trip.nodes.at(-1);
+    return { kind: key.slice(0, key.indexOf(':')), id: key.slice(key.indexOf(':') + 1), name, lat, lon };
+  }
+  /** Busca cómo seguir desde el punto `j`, y otra vez cada poco mientras siga a la vista. */
+  function search(j, est, now) {
+    const { nodes, mode, via } = trip;
+    const there = trip.anchor.i === j;
+    const id = [j, nodes[j].dep, there].join();
+    if (next?.id !== id) next = { id, at: 0, list: null, pick: 0 };
+    if (next.busy || now - next.at < AGAIN) return;
+    const mine = next;
+    mine.busy = true;
+    mine.at = now;
+    const [kind, code] = nodes[j].key.split(':');
+    const before = nodes[j - 1]?.edge;
+    onward({
+      from: { kind, id: code }, to: target(), mode: mode ?? (trip.access ? 'access' : 'both'), via,
+      wait: there ? 1 : // el que sale en este mismo minuto ya no cuenta
+        Math.max(0, Math.ceil((est[j].arr - now) / MIN)),
+      line: there ? nodes[j].edge.line : before?.mode === 'metro' ? before.line : null, next: there ? nodes[j + 1].key : null,
+    }).then(({ list, note }) => {
+      const same = (x) => x.key === mine.list?.[mine.pick]?.key;
+      Object.assign(mine, { pick: Math.max(0, list.findIndex(same)), list, note, failed: false }); // la que se estaba mirando sigue abierta
+    }, () => { Object.assign(mine, { list: null, failed: true }); }).finally(() => { mine.busy = false; if (next === mine) draw(); });
+  }
+  async function follow(j, x, b) {
+    b.disabled = true;
+    const now = trip;
+    try {
+      const rest = await nodesOf(x.plan, trip.nodes[j], target());
+      if (trip !== now) return;
+      const { anchor } = trip;
+      trip.nodes = rejoin(trip.nodes, j, rest);
+      if (anchor.i >= j) trip.anchor = { i: j, f: 0, at: Date.now() };
+      delete trip.lost;
+      next = null;
+      warned = -1;
+      all = false;
+      save();
+      draw();
+      scrollTo(0, 0);
+    } catch { b.disabled = false; b.textContent = tr`No se ha podido. Reintentar`; }
+  }
+  /** Las combinaciones para seguir desde el punto `j`: una abierta, con sus pasos, y las demás en una línea. */
+  function onwardBox(j) {
+    const name = label(trip.nodes[j]);
+    const parts = !next.list ? [el('p', 'muted', next.failed ? tr`No se ha podido buscar otra combinación. Se reintentará solo.` : tr`Buscando la siguiente combinación…`)]
+      : !next.list.length ? [el('p', '', tr`No se ha encontrado otra combinación ahora mismo.`)]
+        : next.list.map((x, i) => {
+          if (i !== next.pick) {
+            const b = btn('', () => { next.pick = i; draw(); }, 'onwardRow');
+            b.append(el('span', '', el('strong', '', x.main), el('small', 'muted', tr`Llegas ${x.arrive}`)), x.chain());
+            return b;
+          }
+          const go = btn(tr`Seguir por aquí`, () => follow(j, x, go), 'main');
+          return el('div', 'onwardPick', el('div', 'usualLine', el('strong', '', x.main, el('small', '', x.under ? tr`${x.under} · llegas ${x.arrive}` : tr`Llegas ${x.arrive}`))), ...x.steps(), go);
+        });
+    return el('div', 'onward', el('h3', '', tr`Siguiente combinación desde ${name}`), ...parts, next.list && next.note ? el('p', 'muted', next.note) : null);
+  }
   function draw() {
     if (!trip || box.hidden) return;
     const { nodes } = trip;
     const now = Date.now();
     const est = project(nodes, trip.anchor);
-    const p = sureNow(now) && !trip.anchor.f ? { i: trip.anchor.i, f: 0 } : positionAt(est, now, trip.anchor.i); // el GPS dice que sigue en la parada
-    const h = headline(p, est, now, sureNow(now));
+    const sure = sureNow(now);
+    const st = changeState(trip, now, sure);
+    const p = where(now, sure);
+    const missed = st?.kind === 'missed';
+    const lost = st && nodes[st.j];
+    const bus = lost?.edge.mode === 'bus';
+    const h = !missed ? headline(p, est, now, sure) : {
+      title: trip.lost === st.j ? bus ? tr`Has perdido el bus de las ${hour(lost.dep)}` : tr`Has perdido el metro de las ${hour(lost.dep)}`
+        : bus ? tr`Parece que has perdido el bus de las ${hour(lost.dep)}` : tr`Parece que has perdido el metro de las ${hour(lost.dep)}`,
+    };
+    const look = st && (missed || (st.kind === 'late' && (sure || next?.asked === st.j)));
+    if (look) { const asked = next?.asked; search(st.j, est, now); next.asked = asked; } else if (st?.kind !== 'late') next = null;
     if (h.alert && warned !== h.alert) { warned = h.alert; navigator.vibrate?.([300, 150, 300]); }
-    const late = nodes.findIndex((n, j) => j > p.i && n.wait && est[j].arr > n.dep + MIN);
-    const way = wayOut(p.i);
+    const late = st ? st.kind === 'late' ? st.j : -1 : nodes.findIndex((n, j) => j > p.i && n.wait && est[j].arr > n.dep + MIN);
+    const way = missed ? null : wayOut(p.i);
     const card = el('article', `card now${h.alert ? ' alert' : ''}`,
       el('h2', '', h.title),
-      el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
+      missed ? btn(tr`Lo he cogido`, () => took(st.j), 'quiet') : null,
+      missed ? onwardBox(st.j) : null,
+      missed ? null : el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
       way?.named ? el('div', 'nowText', el('strong', '', exitText(way))) : null,
-      way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
+      way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : !missed && nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
+      st?.kind === 'ask' ? el('div', 'ask', el('strong', '', bus ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
+        el('div', 'actions', btn(tr`Sí`, () => took(st.j)), btn(tr`No, lo he perdido`, () => lose(st.j)))) : null,
       trust(now),
-      late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null);
-    const list = el('ol', 'path', ...nodes.map((n, j) => {
+      late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null,
+      st?.kind !== 'late' ? null : look ? onwardBox(st.j) : btn(tr`Ver la siguiente combinación`, () => { next = { asked: st.j }; draw(); }, 'go'));
+    const list = el('ol', 'path', ...(missed ? nodes.slice(0, st.j + 1) : nodes).map((n, j) => { // perdido el transbordo, lo que venía después ya no vale
       const e = n.edge;
       const state = j < p.i || (j === p.i && p.f) ? 'done' : j === p.i ? 'here' : '';
-      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', tr`Estoy en ${label(n)}`);
+      const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; delete trip.lost; if (trip.took >= j) delete trip.took; save(); draw(); }, '', tr`Estoy en ${label(n)}`);
       b.append(el('span', '', label(n), n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Destino ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', wayOut(j)?.named ? exitText(wayOut(j)) : tr`Andando`) : null),
         el('time', '', hour(n.wait ? est[j].dep : est[j].arr)));
       const li = el('li', `${state} ${e?.mode ?? ''}${n.wait || !e || e.mode === 'walk' || j === 0 ? ' key' : ''}`, b);
@@ -263,7 +382,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     }
     const keep = document.activeElement?.closest('#follow .path') ? [...box.querySelectorAll('.path button')].indexOf(document.activeElement) : -1;
     box.replaceChildren(
-      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${headed()}`), el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
+      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${headed()}`), missed ? null : el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
       card, list,
       el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`));
     if (keep >= 0) box.querySelectorAll('.path button')[keep]?.focus({ preventScroll: true });
@@ -278,11 +397,13 @@ export function createFollow({ $, el, btn, badge, onChange }) {
 
   return {
     active: () => trip && { to: headed() },
-    start(nodes, to, access = false) {
+    /** `goal`, `mode` y `via`: destino, medio y transbordo preferido, por si hay que buscar otra combinación. */
+    start(nodes, to, access = false, { goal, mode, via } = {}) {
       halt();
-      trip = { nodes, to, access, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };
+      trip = { nodes, to, access, goal, mode, via, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };
       fix = null;
       warned = -1;
+      next = null;
       all = false;
       problem = '';
       save();

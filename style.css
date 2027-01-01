@@ -321,3 +321,7 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .tripBar select{min-height:40px;margin:-5px 0}
 .walkLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;margin-bottom:-8px}.walkLinks .maps{margin:0;padding:10px 0}.path .walkLinks{position:relative;z-index:1;margin:-10px 0 0;padding:0 4px}.path .walkLinks .maps{padding:10px 0}.path .walkLinks .exitBtn{display:block;width:auto;padding:0;font-size:.875rem}
 @media(max-width:350px){.walkLinks{column-gap:10px}.walkLinks .maps,.walkLinks .exitBtn{font-size:.9375rem}}
+.ask{margin:12px 0 0;padding:12px;border-radius:10px;background:var(--fill)}.ask .actions{margin-top:10px}.ask .actions button{flex:1;background:var(--card)}
+.onward{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.onward h3{margin:0;font-size:1rem}.onward p{margin:0}
+.onwardPick .main{width:100%;margin-top:10px}.onwardRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left}.onwardRow>span:first-child{min-width:0}.onwardRow small{display:block}.onwardRow .chain{flex:none;margin:0}
+.now .quiet{text-align:left;text-decoration:underline}

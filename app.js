@@ -958,7 +958,8 @@ async function startTrip(b, p, from, to) {
   b.disabled = true;
   try {
     const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
-    follow.start(buildNodes(p, from, to, rides), to.name, p.access);
+    const mode = p.access ? 'access' : p.legs.some((l) => l.mode === 'bus') && trip.mode !== 'bus' ? 'both' : trip.mode;
+    follow.start(buildNodes(p, from, to, rides), to.name, p.access, { goal: { kind: to.kind, id: to.id, name: to.name, lat: to.lat, lon: to.lon }, mode, via: viaOf(from, to) });
   } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
 }
@@ -1009,6 +1010,14 @@ function soonPlans(from, to, mode) {
     findPlans(from, to, mode, (plans) => { if (plans.some((p) => p.confirmed)) { part = plans; if (late) ok(part); } }).then((r) => ok(r.plans), no);
   });
 }
+/** Averías de ascensor y estaciones sin plataforma de un viaje. */
+function accessNote({ broken, ramp }) {
+  const names = (ids) => ids.map((id) => find('metro', id)?.name ?? id).join(', ');
+  const box = el('div', 'tripAccess');
+  if (broken.length) { const n = el('div', 'notice'); n.innerHTML = WARN; n.append(el('span', '', tr`Ascensor averiado: ${names(broken)}`)); box.append(n); }
+  box.append(el('div', 'muted', ramp.length ? tr`Sin plataforma: ${names(ramp)}. Pide la rampa en el 961 924 166.` : tr`Con plataforma o andén de tranvía en todas las estaciones.`));
+  return box;
+}
 /** Con «Metro accesible», cada viaje dice si hay plataforma y si algún ascensor está averiado. */
 async function drawPlans(plans, to, from, overTitle, at) {
   const mine = preferred(plans, viaOf(from, to));
@@ -1019,15 +1028,10 @@ async function drawPlans(plans, to, from, overTitle, at) {
   const got = await checkTrips(plans).catch(() => null);
   if (run !== planRun) return '';
   if (!got) { draw(plans, plain); return tr`No se han podido comprobar los datos de accesibilidad.`; }
-  const names = (ids) => ids.map((id) => find('metro', id)?.name ?? id).join(', ');
   draw(got.plans, (p) => {
     p.access = true; // las rutas a pie van al ascensor, también con el trayecto en marcha
     const card = plain(p);
-    const { broken, ramp } = got.notes.get(p);
-    const box = el('div', 'tripAccess');
-    if (broken.length) { const n = el('div', 'notice'); n.innerHTML = WARN; n.append(el('span', '', tr`Ascensor averiado: ${names(broken)}`)); box.append(n); }
-    box.append(el('div', 'muted', ramp.length ? tr`Sin plataforma: ${names(ramp)}. Pide la rampa en el 961 924 166.` : tr`Con plataforma o andén de tranvía en todas las estaciones.`));
-    card.querySelector('.steps').before(box);
+    card.querySelector('.steps').before(accessNote(got.notes.get(p)));
     return card;
   });
   return [got.known ? '' : tr`No se ha podido comprobar si hay ascensores averiados.`, tr`Según datos de Metrovalencia. Sin buses: la EMT no publica qué paradas son accesibles.`].filter(Boolean).join(' ');
@@ -1111,7 +1115,36 @@ async function verify(...ends) {
 }
 
 /* Trayecto en marcha */
-const follow = createFollow({ $, el, btn, badge, onChange: () => ongoing() });
+/** Cómo seguir desde una parada a mitad de viaje, con el mismo medio y el mismo transbordo preferido. */
+async function onward({ from, to, mode, via, ...here }) {
+  const [at, goal] = [from, to].map((s) => find(s.kind, s.id) ?? s);
+  if (!stops.length || !Number.isFinite(at.lat)) throw new Error('Sin paradas');
+  const nets = mode === 'both' ? ['metro', 'bus'] : [mode === 'access' ? 'metro' : mode];
+  const hub = via === at.id ? null : via;
+  let plans = preferredFirst(await planCombined(at, goal, stops, nets, { here, via: hub }), hub, 3);
+  const got = mode === 'access' ? await checkTrips(plans).catch(() => null) : null;
+  if (got) plans = got.plans;
+  const onFoot = mode === 'access' ? Infinity : walkMinutes(metres(at, goal));
+  return {
+    list: plans.map((plan) => {
+      const rides = plan.legs.filter((l) => l.mode !== 'walk');
+      const [main, under] = leaving(plan);
+      const late = lateText(rides[0].late);
+      return {
+        plan, main, under: [under?.textContent, late].filter(Boolean).join(' · '), arrive: clock(plan.arrive), key: rides.map((l) => `${l.line}${l.time}`).join(),
+        chain: () => el('span', 'chain', ...rides.map((l) => badge(l.mode, l.line))),
+        steps: () => [el('ol', 'way', plan.legs[0].mode === 'walk' ? el('li', 'muted', tr`Anda ${plan.legs[0].min} min hasta ${plan.legs[0].toName}`) : null, ...waySteps(plan)), got ? accessNote(got.notes.get(plan)) : null],
+      };
+    }),
+    note: [onFoot <= 30 ? tr`Andando son unos ${onFoot} min.` : '', mode === 'access' && !got?.known ? got ? tr`No se ha podido comprobar si hay ascensores averiados.` : tr`No se han podido comprobar los datos de accesibilidad.` : '', offline() ? tr`Sin conexión, horario previsto.` : ''].filter(Boolean).join(' '),
+  };
+}
+const nodesOf = async (p, { key: k, name, lat, lon }, to) => {
+  const [kind, id] = k.split(':');
+  const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
+  return buildNodes(p, { kind, id, name, lat, lon }, to, rides);
+};
+const follow = createFollow({ $, el, btn, badge, onChange: () => ongoing(), onward, nodesOf });
 function ongoing() {
   const on = follow.active();
   $('#ongoing').hidden = !on || view === 'follow';

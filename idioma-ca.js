@@ -669,5 +669,20 @@ window.IDIOMA.texts = {
   "El navegador no deja guardar. No se ha cambiado nada.": "El navegador no deixa guardar. No s’ha canviat res.",
   "Copia recuperada: {}": "Còpia recuperada: {}",
   "Copia recuperada": "Còpia recuperada",
-  "Si haces una copia de seguridad en los ajustes, el archivo lleva tus lugares con su dirección, tus trayectos, tus paradas y los ajustes. Se crea en tu móvil y Metropolista no lo recibe: lo guardas o lo envías tú. Quien tenga el archivo puede leerlo.": "Si fas una còpia de seguretat en els ajustos, l’arxiu porta els teus llocs amb la seua adreça, els teus trajectes, les teues parades i els ajustos. Es crea en el teu mòbil i Metropolista no el rep: el guardes o l’envies tu. Qui tinga l’arxiu pot llegir-lo."
+  "Si haces una copia de seguridad en los ajustes, el archivo lleva tus lugares con su dirección, tus trayectos, tus paradas y los ajustes. Se crea en tu móvil y Metropolista no lo recibe: lo guardas o lo envías tú. Quien tenga el archivo puede leerlo.": "Si fas una còpia de seguretat en els ajustos, l’arxiu porta els teus llocs amb la seua adreça, els teus trajectes, les teues parades i els ajustos. Es crea en el teu mòbil i Metropolista no el rep: el guardes o l’envies tu. Qui tinga l’arxiu pot llegir-lo.",
+  "Buscando la siguiente combinación…": "Buscant la combinació següent…",
+  "Has perdido el bus de las {}": "Has perdut el bus de les {}",
+  "Has perdido el metro de las {}": "Has perdut el metro de les {}",
+  "Lo he cogido": "L’he agafat",
+  "No se ha encontrado otra combinación ahora mismo.": "No s’ha trobat una altra combinació ara mateix.",
+  "No se ha podido buscar otra combinación. Se reintentará solo.": "No s’ha pogut buscar una altra combinació. Es tornarà a intentar automàticament.",
+  "No se ha podido. Reintentar": "No s’ha pogut. Torna a intentar-ho",
+  "No, lo he perdido": "No, l’he perdut",
+  "Parece que has perdido el bus de las {}": "Pareix que has perdut el bus de les {}",
+  "Parece que has perdido el metro de las {}": "Pareix que has perdut el metro de les {}",
+  "Seguir por aquí": "Seguir per ací",
+  "Siguiente combinación desde {}": "Combinació següent des de {}",
+  "Ver la siguiente combinación": "Veure la combinació següent",
+  "¿Has cogido el bus de las {} en {}?": "Has agafat el bus de les {} en {}?",
+  "¿Has cogido el metro de las {} en {}?": "Has agafat el metro de les {} en {}?"
 };

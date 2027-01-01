@@ -68,13 +68,13 @@ const margin = (r, k, walked, prev) => {
 const inOut = (r, k) => gate(r.net, k.slice(k.indexOf(':') + 1), r.line);
 
 /**
- * Mejor viaje para cada número de trayectos. `access` y `egress`: [parada, minutos andando].
+ * Mejor viaje para cada número de trayectos. `access` y `egress`: [parada, minutos andando]; en `access`, además, los minutos que hacen falta para subir a cada ruta si ya se está dentro.
  * `calm`: evita andar al final aunque se llegue algo más tarde. `inside`: no sale a la calle para cambiar de metro a metro. `ban`: estaciones en las que no se cambia.
  * `only`: las únicas en las que se cambia. `via`: con los mismos trenes, dónde se prefiere cambiar.
  */
 export function search(net, access, egress, start, { calm = false, inside = false, ban = null, only = null, via = null } = {}) {
   // Cada etiqueta: { t: llegada, ready: hora a la que se puede subir, leg, walk, prev }
-  let marked = new Map(access.map(([k, walk]) => [k, { t: start + walk, walk, prev: null, leg: null }]));
+  let marked = new Map(access.map(([k, walk, board]) => [k, { t: start + walk, walk, board, prev: null, leg: null }]));
   const best = new Map([...marked].map(([k, l]) => [k, l.t]));
   const out = new Map(egress);
   let goal = Infinity;
@@ -98,7 +98,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
         const label = marked.get(k);
         if (!label) continue;
         if (label.leg && (ban?.has(k) || (only && !only.has(k)))) continue;
-        const ready = label.t + (label.leg ? margin(r, k, label.walk, label.leg.r) : 0) + (label.walk ? inOut(r, k) : 0);
+        const ready = label.t + (label.leg ? margin(r, k, label.walk, label.leg.r) : 0) + (label.walk ? inOut(r, k) : 0) + (label.board?.(r, i) ?? 0);
         let next = null;
         for (const x of tripsAt(net, r)) if (x.at + x.times[i] >= ready && (!next || x.at + x.times[i] < next.at + next.times[i])) next = x;
         if (next && (!trip || next.at + next.times[i] < trip.at + trip.times[i])) { trip = next; from = { i, label }; }
@@ -261,11 +261,16 @@ export async function planByStop(place, to, stops, from) {
  * Con `arriveBy` (minuto del día) busca los que salen lo más tarde posible y llegan antes de esa hora.
  * `wanted`: para otra hora, cuántos viajes distintos buscar; con `arriveBy`, también las que llegan hasta `later` minutos tarde.
  * `via`: estación de metro (su código) en la que se prefiere cambiar; esos viajes van primero, sin quitar los demás.
+ * `here`: ya se está dentro de la parada `from`, a mitad de viaje: { wait: minutos que faltan para estar allí, line: línea de la que se viene o que se esperaba,
+ * next: parada siguiente de la que se esperaba }. Lo que sale hacia `next` para en el mismo andén; para lo demás hay que cambiar.
  */
-export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null } = {}) {
+export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null, here = null } = {}) {
   const { date, minute } = now;
   let net = await prepare(nets, date, minute, stops);
-  const access = only ?? net.near(from, MAX_WALK);
+  const own = `${from.kind}:${from.id}`;
+  const board = (r, i) => (here.line && r.net === 'metro' && from.kind === 'metro' && !(here.next && r.stops[i + 1] === here.next) ? changeMinutes(from.id, here.line, r.line) : 0);
+  const access = only ?? net.near(from, MAX_WALK).map(([k, walk]) => (!here ? [k, walk] : k === own ? [k, 0, board] : [k, walk + gate(from.kind, from.id, here.line)]));
+  const soonest = minute + (here?.wait ?? 0);
   const egress = net.near(to, MAX_WALK);
   const hub = via && nets.includes('metro') ? `metro:${via}` : null;
   const found = [];
@@ -292,12 +297,12 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
   };
   if (arriveBy == null && wanted) sweep(minute, () => new Set(found.map((p) => p.arrive)).size < wanted);
   else if (arriveBy == null) {
-    found.push(...options(minute));
+    found.push(...options(soonest));
     if (live && LIVE_API && liveNets.includes('metro') && nets.includes('metro')) {
       const near = access.filter(([k]) => k.startsWith('metro')).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k]) => k);
       const keys = new Set([...near, ...found.flatMap((p) => p.rides.map((x) => x.r.stops[x.from])).filter((k) => k.startsWith('metro'))]);
       net = await withLive(net, [...keys].slice(0, 8), now);
-      if (net.late.size) found.splice(0, found.length, ...options(minute));
+      if (net.late.size) found.splice(0, found.length, ...options(soonest));
     }
   }
   else {

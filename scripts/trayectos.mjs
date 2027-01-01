@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { planCombined } from '../combine.js';
 import { effort, changeMinutes, preferred } from '../cambios.js';
 import { valenciaNow } from '../timetable.js';
+import { changeState } from '../follow.js';
 
 const root = new URL('../', import.meta.url);
 globalThis.fetch = async (path) => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL(path, root), 'utf8')) });
@@ -46,5 +47,28 @@ for (const [a, b] of [[terminal, at('Colón')], [at('Colón'), terminal]]) {
   const foot = p?.legs.filter((l) => l.mode === 'walk').reduce((t, l) => t + l.min, 0);
   if (foot !== 3) fail(`${a.name} a ${b.name}`, foot, 'min andando');
 }
+// A mitad de viaje, al perder un transbordo: lo del mismo andén vale enseguida; para otro andén hace falta el tiempo del cambio.
+for (const minute of [603, 850, 1130]) for (const next of ['metro:22', null]) {
+  const hub = at('Àngel Guimerà');
+  const plans = await planCombined(hub, at('Marítim'), stops, ['metro'], { now: { date, minute }, live: false, here: { wait: 1, line: next ? '5' : '1', next } });
+  const least = next ? 1 : 1 + changeMinutes(hub.id, '1', '5');
+  if (!plans.length || plans.some((p) => p.legs[0].mode !== 'walk' && p.legs[0].dep < least)) fail('Seguir desde Àngel Guimerà, minuto', minute, next);
+}
+// Cuándo se da por perdido. Un trayecto con cambio en B a las 10 (minutos) y llegada a C.
+const M = 60000;
+const node = (key, arr, dep, wait, mode) => ({ key, name: key, arr: arr * M, dep: dep * M, wait, edge: mode && { mode, line: '1' } });
+const nodes = [node('metro:a', 0, 0, true, 'metro'), node('metro:b', 5, 10, true, 'metro'), node('metro:c', 20, 20, false, null)];
+const kind = (now, anchor, by, sure = false, more = {}) => { const s = changeState({ nodes, by, anchor: { f: 0, ...anchor, at: anchor.at * M }, ...more }, now * M, sure); return s && `${s.kind} ${s.j}`; };
+for (const [what, got, want] of [
+  ['sin ubicación, antes', kind(9, { i: 0, at: 0 }, 'time'), null],
+  ['sin ubicación, después: solo pregunta', kind(12, { i: 0, at: 0 }, 'time'), 'ask 1'],
+  ['última posición antes de salir: solo pregunta', kind(12, { i: 1, at: 9 }, 'gps'), 'ask 1'],
+  ['ubicación precisa en la estación después', kind(12, { i: 1, at: 12 }, 'gps', true), 'missed 1'],
+  ['ubicación precisa, recién salido', kind(11, { i: 1, at: 11 }, 'gps', true), null],
+  ['ubicación precisa, ya en el segundo', kind(12, { i: 1, f: 0.3, at: 12 }, 'gps', true), null],
+  ['va a llegar tarde', kind(8, { i: 0, f: 0.2, at: 8 }, 'gps', true), 'late 1'],
+  ['dice que lo ha perdido', kind(11, { i: 1, at: 11 }, 'tap', false, { lost: 1 }), 'missed 1'],
+  ['dice que lo ha cogido', kind(12, { i: 1, at: 12 }, 'gps', true, { took: 1 }), null],
+]) if (got !== want) fail(what, got);
 console.log(bad ? `${bad} fallos` : 'Trayectos correctos');
 process.exit(bad ? 1 : 0);
