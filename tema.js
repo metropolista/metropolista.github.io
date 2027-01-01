@@ -12,10 +12,10 @@
     document.querySelector('meta[name=theme-color]').content = theme === 'light' ? '#f3eef9' : '#0c0916';
   };
   // La barra de Android (atrás, inicio) toma su color del manifiesto, que solo admite uno: hay un manifiesto por tema.
-  // Android lo revisa como mucho una vez al día; por eso en automático se queda el oscuro y no cambia con la hora.
+  // Android lo revisa como mucho una vez al día; no puede seguir la hora, y en automático se queda el claro.
   const bar = () => {
     const link = document.querySelector('link[rel=manifest]');
-    const file = window.TEMA.choice === 'light' ? 'manifest.webmanifest' : 'manifest-oscuro.webmanifest';
+    const file = window.TEMA.choice === 'dark' ? 'manifest-oscuro.webmanifest' : 'manifest.webmanifest';
     if (link && link.getAttribute('href') !== file) link.setAttribute('href', file);
   };
   window.TEMA = {
