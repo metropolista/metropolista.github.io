@@ -32,12 +32,18 @@ const NETS = {
     .deps.map((d) => [d.line, d.dest, d.minutes, d.time])),
 };
 
+if (/^#k=[\w-]{20,}$/.test(location.hash)) { localStorage.setItem('medir-clave', location.hash.slice(3)); history.replaceState(null, '', location.pathname + location.search); }
+
 const done = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const db = await new Promise((ok, no) => {
   const r = indexedDB.open('medir', 1);
   r.onupgradeneeded = () => r.result.createObjectStore('rondas', { autoIncrement: true });
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
+// Solo mide quien abre el enlace con la clave buena: aquí está su huella, la misma que en api/medidas.mjs.
+const KEY = 'f7a52909b612e88540309b810587d69634980e38d31fa54f40ceb624d2ab26e6';
+const key = localStorage.getItem('medir-clave');
+const mine = !!key && [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('') === KEY;
 const store = (mode) => db.transaction('rondas', mode).objectStore('rondas');
 
 const state = Object.fromEntries(Object.keys(NETS).map((n) => [n, { ok: 0, all: 0, last: null }]));
@@ -45,8 +51,7 @@ const BATCH = 400; // apuntes por envío: cuatro por minuto
 const EVERY = always ? 0 : 30 * 60000;
 let note = '', lock = null, sending = false, tried = 0, sent = null, unsent = false;
 const busy = {};
-if (/^#k=[\w-]{20,}$/.test(location.hash)) { localStorage.setItem('medir-clave', location.hash.slice(3)); history.replaceState(null, '', location.pathname + location.search); }
-const on = () => localStorage.getItem('medir-en-marcha') === '1';
+const on = () => mine && localStorage.getItem('medir-en-marcha') === '1';
 const open = () => {
   if (always) return true;
   const { date, minute } = valenciaNow();
@@ -124,11 +129,11 @@ function draw() {
     ${run && !lock ? '<p class="mal">La pantalla puede apagarse: ponla en los ajustes del móvil para que no se apague mientras carga.</p>' : ''}
     ${note ? `<p role="status">${note}</p>` : ''}
     ${run ? `<p class="${unsent ? 'mal' : ''}">${unsent ? 'No se han podido enviar los últimos datos. Están guardados y se volverá a intentar.' : sent ? `Datos enviados a las ${hhmm(sent)}.` : 'Los datos se envían solos cada media hora.'}</p>` : ''}
-    ${!localStorage.getItem('medir-clave') ? '<p class="mal">Abre el enlace completo que te dio Claude.</p>' : run ? '<button data-do="stop">Parar</button>' : '<button class="main" data-do="start">Empezar</button>'}`;
+    ${!mine ? '<p class="mal">Esta página es privada. Sin su enlace completo no mide ni envía nada.</p>' : run ? '<button data-do="stop">Parar</button>' : '<button class="main" data-do="start">Empezar</button>'}`;
 }
 document.querySelector('#m').addEventListener('click', async (e) => {
   const what = e.target.dataset.do;
-  if (what === 'start') {
+  if (what === 'start' && mine) {
     localStorage.setItem('medir-en-marcha', '1');
     navigator.storage?.persist?.(); await awake(); tick();
   } else if (what === 'stop') { localStorage.setItem('medir-en-marcha', '0'); lock?.release(); lock = null; draw(); }
