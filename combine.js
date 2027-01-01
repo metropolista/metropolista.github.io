@@ -223,9 +223,10 @@ async function withLive(net, keys, { date, minute }, trains, buses = []) {
   await Promise.all(buses.map(async (k) => {
     const live = await Promise.race([busesAt(k.slice(4)).catch(() => []), new Promise((ok) => { setTimeout(ok, 6000, []); })]);
     for (const [r, i] of live.length ? net.serving.get(k) ?? [] : []) {
+      const ids = r.stops.map((s) => s.slice(4));
       late.set(r, (late.get(r) ?? r.trips).map((x) => {
         if (x.live) return x;
-        const by = live.map((b) => driftOf(b, r.line, (x.at - x.shift * 1440) % 1440, x.at + x.times[i], minute, r.way)).find((d) => d != null);
+        const by = live.map((b) => driftOf(b, r.line, (x.at - x.shift * 1440) % 1440, x.at + x.times[i], minute, r.way, ids, i)).find((d) => d != null);
         return by == null ? x : { ...x, at: x.at + by, late: by, live: true };
       }));
     }

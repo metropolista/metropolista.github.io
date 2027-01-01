@@ -122,6 +122,10 @@ const amb = (id) => every.find((s) => s.kind === 'amb' && s.id === id);
   if (got.map((b) => `${b.line} ${b.minutes} ${b.start}`).join() !== '140B 3 null,161A 4 825,140B 6 null,161A 50 null') fail('directo de MetroBus', JSON.stringify(got));
   const bus = got.find((b) => b.start != null);
   if (driftOf(bus, '161', 825, 850, 840, 0) !== -6 || driftOf(bus, '161', 825, 850, 840, 1) !== null || driftOf(bus, '161', 826, 850, 840, 0) !== null || driftOf(bus, '170B', 825, 850, 840, 0) !== null) fail('retraso de MetroBus');
+  // Una lanzadera que ya ha pasado por la parada 1 y va hacia la 3: lo que da de la 1 es su viaje siguiente.
+  const shuttle = (minutes) => ({ line: '134A', minutes, start: 1045, way: 0, next: '3' });
+  const seen = (minutes, here) => driftOf(shuttle(minutes), '134A', 1045, 1045, 1054, 0, ['1', '2', '3', '4'], here);
+  if (seen(31, 0) !== null || seen(0, 1) !== 9 || seen(2, 2) !== 11 || seen(5, 3) !== 14) fail('MetroBus', 'lanzadera que ya ha pasado');
   const due = [[838, '161'], [845, '161'], [850, '161'], [870, '161']].map(([at, line]) => ({ at, line, dest: 'X', time: '' }));
   const shown = mergeBuses(due, [{ line: '161', dest: 'X', minutes: 4, plannedAt: 850 }, { line: '700', dest: 'Y', minutes: 2 }], 840, date);
   if (shown.map((d) => `${d.at}${d.live ? 'v' : d.lost ? '?' : ''}`).join() !== '838,844v,845?,870') fail('tablero de MetroBus', JSON.stringify(shown));

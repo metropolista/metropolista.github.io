@@ -12,7 +12,7 @@ const LOOSE = 60; // sin saber el viaje, más allá de una hora solo es una supo
 /** El directo llama «161A» a la línea que en el horario es «161». */
 export const sameLine = (live, line) => live === line || live.replace(/A$/, '') === line;
 
-/** [{ line, dest, minutes, start, way }]. `start`: salida del viaje, en minutos desde las 00:00, o null si no se sabe; `way`, su sentido, 0 o 1. */
+/** [{ line, dest, minutes, start, way, next }]. `start`: salida del viaje, en minutos desde las 00:00, o null si no se sabe; `way`, su sentido, 0 o 1; `next`, la próxima parada del autobús. */
 export function parseBuses(data) {
   if (!Array.isArray(data)) throw new Error('Formato desconocido');
   return data.flatMap((l) => {
@@ -24,7 +24,7 @@ export function parseBuses(data) {
       const [, line, way, h, m] = String(e.almex?.['trip-id'] ?? '').match(/_?(\d{3}[A-Z]?)_([01])_\d+_.*?([0-2]\d)([0-5]\d)_\d/) ?? [];
       const sure = line && !seen.has(e.vehicleId) && (sameLine(l.line, line) || sameLine(line, l.line));
       seen.add(e.vehicleId);
-      return [{ line: String(l.line), dest: String(l.route ?? ''), minutes, start: sure ? Number(h) * 60 + Number(m) : null, way: sure ? Number(way) : null }];
+      return [{ line: String(l.line), dest: String(l.route ?? ''), minutes, start: sure ? Number(h) * 60 + Number(m) : null, way: sure ? Number(way) : null, next: String(e.almex?.DestgtfsStopCode ?? '') }];
     });
   }).sort((a, b) => a.minutes - b.minutes);
 }
@@ -46,9 +46,12 @@ export function busesAt(id) {
 /**
  * Minutos de diferencia con el horario, o null si ese autobús no es el del viaje. `due`: hora prevista en la parada; `now`, minuto actual.
  * Al acercarse al final, lo que trae de una parada es su vuelta, pero con el viaje de ida: por eso cuenta el sentido, `way`.
+ * Y en una parada que ya ha dejado atrás es otra vuelta suya, aunque sea del mismo sentido: se sabe por `ids`, las paradas del viaje, y `here`, cuál es esta.
  */
-export function driftOf(bus, line, start, due, now, way) {
+export function driftOf(bus, line, start, due, now, way, ids = [], here = 0) {
   if (bus.start == null || bus.start !== start || bus.way !== way || !sameLine(bus.line, line)) return null;
+  const next = ids.indexOf(bus.next);
+  if (next > here + (bus.minutes <= 1 ? 1 : 0)) return null; // parado en esta, ya da la siguiente
   const by = now + bus.minutes - due;
   return by >= -EARLY && by <= LATE ? by : null;
 }
@@ -62,6 +65,7 @@ export async function metrobusDepartures(id) {
     const data = await tripsOf('amb', addDays(date, shift));
     for (const [line, dest, stops, shapes, starts, limits, way] of data?.routes ?? []) {
       if (!buses.some((b) => sameLine(b.line, line))) continue;
+      const ids = stops.map((n) => data.stops[n]);
       stops.forEach((n, here) => {
         if (data.stops[n] !== id || limits[here] & 1) return;
         let start = 0;
@@ -69,7 +73,7 @@ export async function metrobusDepartures(id) {
           start += starts[i];
           const plannedAt = shift * 1440 + start + shapes[starts[i + 1]].slice(0, here).reduce((a, b) => a + b, 0);
           for (const b of buses) {
-            const by = driftOf(b, line, start % 1440, plannedAt, minute, way);
+            const by = driftOf(b, line, start % 1440, plannedAt, minute, way, ids, here);
             if (by != null && !(Math.abs(found.get(b)?.by) <= Math.abs(by))) found.set(b, { by, line, dest: data.dest[dest], plannedAt });
           }
         }
