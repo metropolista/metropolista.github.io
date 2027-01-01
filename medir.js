@@ -23,8 +23,18 @@ async function each(ids, one) {
   return out;
 }
 const NETS = {
-  Metrovalencia: async () => Object.entries((await get(`${LIVE_API}/api/metro?ids=${METRO}`)).stations)
-    .map(([id, s]) => [id, s.deps?.map((d) => [d.line, d.dest, d.minutes]) ?? null]),
+  // El servidor deja fuera las estaciones que tardan: se vuelven a pedir, y la que no llega queda apuntada sin respuesta.
+  Metrovalencia: async () => {
+    const got = new Map(METRO.map((id) => [id, null]));
+    for (let i = 0; i < 4; i++) {
+      const left = METRO.filter((id) => !got.get(id));
+      if (!left.length) break;
+      if (i) await new Promise((ok) => { setTimeout(ok, 2000); });
+      const r = await get(`${LIVE_API}/api/metro?ids=${left}`).catch(() => null);
+      for (const [id, s] of Object.entries(r?.stations ?? {})) if (s.deps) got.set(id, s.deps.map((d) => [d.line, d.dest, d.minutes]));
+    }
+    return [...got];
+  },
   'Cercanías': async () => [['', (await get(`${LIVE_API}/api/tren`)).trains.map((t) => [t.num, t.date, t.stop, t.at, t.cancelled ? 1 : 0])]],
   MetroBus: () => each(METROBUS, async (id) => (await get(`https://api.softoursistemas.com/metrobus/estimacion/ocupacion/${id}`))
     .flatMap((l) => l.estimations.map((e) => [l.line, e.vehicleId, e.minutesToArrival, e.almex?.['trip-id'] ?? '', e.almex?.latitude ?? '', e.almex?.longitude ?? '']))),
