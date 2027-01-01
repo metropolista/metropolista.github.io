@@ -1151,7 +1151,7 @@ async function keepCopy() {
   if (offline()) return;
   const sw = navigator.serviceWorker;
   if (!sw.controller) await new Promise((ok) => { sw.addEventListener('controllerchange', ok, { once: true }); });
-  const files = [...appFiles(), 'accesos.json', 'manifest.webmanifest', 'icon-192-v3.png', 'icon-v3.svg', 'idioma-ca.js', 'idioma-en.js'];
+  const files = [...appFiles(), 'accesos.json', 'manifest.webmanifest', 'manifest-oscuro.webmanifest', 'icon-192-v3.png', 'icon-v3.svg', 'idioma-ca.js', 'idioma-en.js'];
   const kept = new Set();
   for (const net of ['metro', 'bus']) {
     const { days } = await (await fetch(`horarios/${net}/dias.json`)).json();
