@@ -60,6 +60,7 @@ const state = Object.fromEntries(Object.keys(NETS).map((n) => [n, { ok: 0, all: 
 const BATCH = 400; // apuntes por envío: cuatro por minuto
 const EVERY = always ? 0 : 30 * 60000;
 let note = '', lock = null, sending = false, tried = 0, sent = null, unsent = false;
+let last = 0, rounds = 0;
 const busy = {};
 const on = () => mine && localStorage.getItem('medir-en-marcha') === '1';
 const open = () => {
@@ -87,7 +88,8 @@ async function round(net) {
 }
 function tick() {
   awake();
-  if (on() && open()) for (const net of Object.keys(NETS)) round(net);
+  last = Date.now();
+  if (on() && open()) { rounds += 1; for (const net of Object.keys(NETS)) round(net); }
   if (on() && Date.now() - tried >= EVERY) send();
   const h = new Date().getHours(); // mueve el texto para no marcar la pantalla
   document.querySelector('#m').style.transform = `translateY(${(h % 5 - 2) * 14}px)`;
@@ -130,11 +132,15 @@ async function send() {
   sending = false; tried = Date.now(); draw();
 }
 const hhmm = (s) => new Date(s * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+// Cambia cada segundo, para que se vea que sigue midiendo.
+const alive = () => `Minutos medidos: ${rounds}. Siguiente en ${Math.max(0, Math.ceil((last + 60000 - Date.now()) / 1000))} s.`;
+setInterval(() => { const v = document.querySelector('#vivo'); if (v) v.textContent = alive(); }, 1000);
 function draw() {
   const m = document.querySelector('#m'), run = on();
   const old = (s) => s.all && (!s.last || Date.now() / 1000 - s.last > 300);
   m.innerHTML = `<h1>${!run ? 'Medir los retrasos' : open() ? 'Midiendo' : 'En pausa'}</h1>
     <p>${!run ? 'Deja el móvil enchufado, con el wifi de casa y esta página a la vista.' : open() ? 'No cierres esta página ni apagues la pantalla.' : 'Sigue sola de lunes a viernes, de 7 a 21 h. Deja la página abierta.'}</p>
+    ${run && open() ? `<p id="vivo">${alive()}</p>` : ''}
     ${run ? `<ul>${Object.entries(state).map(([n, s]) => `<li><b>${n}</b><span class="${open() && old(s) ? 'mal' : ''}">${!s.all ? 'Esperando' : open() && old(s) ? 'No responde' : `${s.last ? hhmm(s.last) : ''} · ${Math.round(100 * s.ok / s.all)} %`}</span></li>`).join('')}</ul>` : ''}
     ${run && !lock ? '<p class="mal">La pantalla puede apagarse: ponla en los ajustes del móvil para que no se apague mientras carga.</p>' : ''}
     ${note ? `<p role="status">${note}</p>` : ''}
@@ -146,7 +152,7 @@ document.querySelector('#m').addEventListener('click', async (e) => {
   if (what === 'start' && mine) {
     localStorage.setItem('medir-en-marcha', '1');
     navigator.storage?.persist?.(); await awake(); tick();
-  } else if (what === 'stop') { localStorage.setItem('medir-en-marcha', '0'); lock?.release(); lock = null; draw(); }
+  } else if (what === 'stop') { localStorage.setItem('medir-en-marcha', '0'); lock?.release(); lock = null; draw(); send(); }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { awake().then(draw); } });
 // Una sola pestaña mide; otra abierta a la vez duplicaría las consultas.
