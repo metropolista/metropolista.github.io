@@ -101,7 +101,7 @@ export function match(nodes, fix, near) {
     const [bx, by] = xy(next);
     const f = Math.min(0.95, Math.max(0.05, -(ax * (bx - ax) + ay * (by - ay)) / Math.max(1, length * length)));
     const off = Math.hypot(ax + f * (bx - ax), ay + f * (by - ay));
-    if (off <= (n.edge.mode === 'metro' ? 300 : 180) + fix.accuracy) offer(i, f, off);
+    if (off <= (({ metro: 300, tren: 600 })[n.edge.mode] ?? 180) + fix.accuracy) offer(i, f, off);
   });
   return best && { i: best.i, f: best.f };
 }
@@ -267,7 +267,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       const wait = !p.f && now < est[p.i].dep;
       return {
         title: wait ? tr`Sal ${minutes(est[p.i].dep - now)}` : tr`Camina hasta ${label(goal)}`,
-        text: goal.edge ? goal.edge.mode === 'bus' ? tr`El bus sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
+        text: goal.edge ? goal.edge.mode === 'bus' ? tr`El bus sale a las ${hour(goal.dep)}` : goal.edge.mode === 'tren' ? tr`El tren sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
       };
     }
     if (!p.f && n.wait) return { title: tr`Espera en ${label(n)}`, ride: e, text: now > n.dep + MIN ? tr`Debía salir a las ${hour(n.dep)}` : tr`Sale ${minutes(est[p.i].dep - now)}` };
@@ -313,7 +313,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       from: { kind, id: code }, to: target(), mode: mode ?? (trip.access ? 'access' : 'both'), via,
       wait: there ? 1 : // el que sale en este mismo minuto ya no cuenta
         Math.max(0, Math.ceil((est[j].arr - now) / MIN)),
-      line: there ? nodes[j].edge.line : before?.mode === 'metro' ? before.line : null, next: there ? nodes[j + 1].key : null,
+      line: there ? nodes[j].edge.line : ['metro', 'tren'].includes(before?.mode) ? before.line : null, next: there ? nodes[j + 1].key : null,
     }).then(({ list, note }) => {
       const same = (x) => x.key === mine.list?.[mine.pick]?.key;
       Object.assign(mine, { pick: Math.max(0, list.findIndex(same)), list, note, failed: false }); // la que se estaba mirando sigue abierta
@@ -363,10 +363,11 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     const p = where(now, sure);
     const missed = st?.kind === 'missed';
     const lost = st && nodes[st.j];
-    const bus = lost?.edge.mode === 'bus';
+    const way3 = lost?.edge.mode; // metro, bus o tren
     const h = !missed ? headline(p, est, now, sure) : {
-      title: trip.lost === st.j ? bus ? tr`Has perdido el bus de las ${hour(lost.dep)}` : tr`Has perdido el metro de las ${hour(lost.dep)}`
-        : bus ? tr`Parece que has perdido el bus de las ${hour(lost.dep)}` : tr`Parece que has perdido el metro de las ${hour(lost.dep)}`,
+      title: trip.lost === st.j
+        ? way3 === 'bus' ? tr`Has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Has perdido el tren de las ${hour(lost.dep)}` : tr`Has perdido el metro de las ${hour(lost.dep)}`
+        : way3 === 'bus' ? tr`Parece que has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Parece que has perdido el tren de las ${hour(lost.dep)}` : tr`Parece que has perdido el metro de las ${hour(lost.dep)}`,
     };
     const look = st && (missed || (st.kind === 'late' && (sure || next?.asked === st.j)));
     if (look) { const asked = next?.asked; search(st.j, est, now); next.asked = asked; } else if (st?.kind !== 'late') next = null;
@@ -380,7 +381,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       missed ? null : el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, far && far.i === p.i ? el('strong', 'far', distance(far.m)) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
       way?.named ? el('div', 'nowText', el('strong', '', exitText(way))) : null,
       way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : !missed && nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
-      st?.kind === 'ask' ? el('div', 'ask', el('strong', '', bus ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
+      st?.kind === 'ask' ? el('div', 'ask', el('strong', '', way3 === 'bus' ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : way3 === 'tren' ? tr`¿Has cogido el tren de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
         el('div', 'actions', btn(tr`Sí`, () => took(st.j)), btn(tr`No, lo he perdido`, () => lose(st.j)))) : null,
       trust(now),
       late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null,

@@ -13,6 +13,10 @@ let bad = 0;
 for (const [name, args] of [
   ['buscar_parada', { lugar: 'Colón' }],
   ['proximas_salidas', { parada: 'Colón' }],
+  ['buscar_parada', { lugar: 'tren:65000' }],
+  ['proximas_salidas', { parada: 'tren:65000' }],
+  ['planificar_trayecto', { origen: 'tren:65000', destino: 'Silla', salir_a: '23:59' }],
+  ['planificar_trayecto', { origen: 'Patraix', destino: 'Sagunt', medio: 'metro_y_cercanias', llegar_antes_de: '23:30' }],
   ['planificar_trayecto', { origen: 'Patraix', destino: 'Colón' }],
   ['planificar_trayecto', { origen: 'Patraix', destino: 'Colón', medio: 'metro', salir_a: '23:30' }],
   ['planificar_trayecto', { origen: 'Patraix', destino: 'Colón', llegar_antes_de: '23:45' }],

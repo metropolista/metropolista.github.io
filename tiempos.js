@@ -14,6 +14,7 @@ const LIMITS = {
 const FIXED = {
   toBus: 2, // de margen en la parada del bus al que se cambia
   toMetro: 3, // de margen al llegar de la calle a una estación en superficie
+  toTrain: 3, // de margen al llegar de la calle a una estación de Cercanías
   toUnderground: 1, // de margen en el andén, después de entrar en una subterránea
   change: 4, // de viaje que se aceptan por ahorrarse un cambio
   sameTrack: 3, // lo mismo si el otro tren para en la misma vía

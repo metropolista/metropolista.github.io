@@ -1,4 +1,5 @@
 import { lateText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
+import { mergeTrains } from './tren.js';
 import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
 
@@ -136,7 +137,10 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       row.style.top = `${i * ROW}px`;
       const dest = el('div', 'dest');
       dest.append(el('div', 'clamp', d.dest));
-      if (d.live) { const late = lateText(d.at - (d.plannedAt ?? d.at)); dest.append(el('div', `live${late ? ' late' : ''}`, d.note || late || tr`En directo`)); }
+      if (d.live) {
+        const late = d.cancelled ? tr`Cancelado` : lateText(d.at - (d.plannedAt ?? d.at));
+        dest.append(el('div', `live${late ? ' late' : ''}`, [d.note || late || tr`En directo`, d.platform && !d.cancelled ? tr`vía ${d.platform}` : ''].filter(Boolean).join(' · ')));
+      }
       else if (d.next && !deps[i - 1]?.next) dest.append(el('div', 'muted', tr`Primeras del ${dayName(d.date)}`));
       else if (d.date !== date && deps[i - 1]?.date !== d.date) dest.append(el('div', 'muted', tr`Madrugada del ${dayName(d.date)}`));
       const when = whenOf(d, left);
@@ -219,7 +223,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       li.append(row);
       list.append(li);
     });
-    const kind = d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || tr`En directo`}.` : tr`Horario previsto.`;
+    const kind = d.cancelled ? tr`Este tren está cancelado.` : d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || tr`En directo`}.` : tr`Horario previsto.`;
     dialog.append(head, el('p', 'muted', run ? kind : tr`No se ha encontrado el recorrido de esta salida.`), list, small(tr`Cerrar`, () => dialog.close()));
     closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
@@ -276,7 +280,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   }
   function combine() {
     const today = date === valenciaNow().date;
-    deps = today && live ? mergeLive(planned, live.deps, live.minute, date, stop.kind === 'metro') : planned;
+    deps = today && live ? stop.kind === 'tren' ? mergeTrains(planned, live.deps) : mergeLive(planned, live.deps, live.minute, date, stop.kind === 'metro') : planned;
     deps = deps.filter(keep);
     inner.style.height = `${Math.max(1, deps.length) * ROW}px`;
   }

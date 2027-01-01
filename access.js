@@ -147,6 +147,13 @@ export function createAccess({ el, btn, warn }) {
       box.append(el('p', '', tr`La EMT no publica si esta parada es accesible.`));
       return [box];
     }
+    if (s.kind === 'tren') {
+      json('horarios/tren/paradas.json').then((all) => {
+        const wheels = all.find(([id]) => id === s.id)?.[5];
+        box.append(el('p', '', wheels === '1' ? tr`Según Renfe, se puede viajar en silla de ruedas desde esta estación, al menos en algunos trenes.` : wheels === '2' ? tr`Según Renfe, no se puede viajar en silla de ruedas desde esta estación.` : tr`No hay datos de accesibilidad de esta estación.`));
+      }, () => box.append(el('p', '', tr`No se han podido cargar los datos de accesibilidad.`)));
+      return [box];
+    }
     Promise.all([json('accesos.json'), brokenLifts(s.id)]).then(([all, faults]) => {
       const data = all[s.id];
       if (!data) { box.append(el('p', '', tr`No hay datos de accesibilidad de esta estación.`)); return; }

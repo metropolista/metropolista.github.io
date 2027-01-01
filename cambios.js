@@ -18,7 +18,12 @@ export const underground = (net, id, line) => net === 'metro' && UNDERGROUND.has
 /** La estación del aeropuerto está dentro de la terminal: `times.airport` cuenta todo, del andén a la terminal. Por eso no está en `UNDERGROUND`. */
 export const AIRPORT = { id: '182', reach: 300, lat: 39.492367, lon: -0.474919 };
 /** Minutos para entrar o salir de una estación. Es una estimación: Metrovalencia no publica este dato. */
-export const gate = (net, id, line) => (underground(net, id, line) ? times.gate : 0);
+export const gate = (net, id, line) => (net === 'tren' ? TRAIN_GATES[id]?.() ?? 0 : underground(net, id, line) ? times.gate : 0);
+/** En Cercanías: el Cabanyal está bajo tierra y en la Estació del Nord hay que cruzar el vestíbulo. Son estimaciones. */
+const TRAIN_GATES = { 65003: () => times.gate, 65000: () => 2 };
+const NORTH = { id: '65000', min: 8 }; // lo que pide Renfe para cambiar de tren en la Estació del Nord (transfers.txt)
+/** Minutos entre dos trenes de Cercanías en la misma estación. Fuera de la Estació del Nord, Renfe no da el dato: como cambiar de piso en el metro. */
+export const trainChange = (id) => (id === NORTH.id ? NORTH.min : times.otherFloor);
 
 /**
  * Estaciones con andenes en dos pisos: las líneas de uno de ellos; las demás paran en el otro. Según OpenStreetMap (30-12-2026).
@@ -33,18 +38,18 @@ const MISS = 0.2; // parte que cuenta de lo que se tardaría de más si se pierd
 export const changeCost = (same) => (same ? times.sameTrack : times.change);
 /**
  * Incomodidad de un viaje, en minutos. Andar ya cuenta en la hora de llegada y aquí vuelve a contar: de entrada, el doble que ir sentado.
- * Al cambiar entre metro y bus, o entre buses, siempre se va por la calle: ese rato solo cuenta en la hora de llegada.
+ * Al cambiar entre metro, bus y tren, o entre buses, siempre se va por la calle: ese rato solo cuenta en la hora de llegada.
  */
 export function burden(p) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   return p.legs.reduce((t, l, i) => t + (l.mode === 'walk' && !needed(p.legs[i - 1], p.legs[i + 1]) ? l.min * times.onFoot : 0), 0)
     + rides.slice(1).reduce((t, l) => t + changeCost(l.same), 0) + MISS * (p.risk ?? 0);
 }
-const needed = (a, b) => !!a && !!b && (a.mode === 'bus' || b.mode === 'bus');
-/** Dónde se cambia: la estación o parada en la que se baja; entre metro y bus, la estación. `nameOf` da el nombre de un extremo ('from' o 'to'). */
+const needed = (a, b) => !!a && !!b && (a.mode !== 'metro' || b.mode !== 'metro');
+/** Dónde se cambia: la estación o parada en la que se baja; entre el bus y otro medio, la estación. `nameOf` da el nombre de un extremo ('from' o 'to'). */
 export function changesAt(p, nameOf = (l, side) => l[`${side}Name`]) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
-  return rides.slice(1).map((l, i) => (rides[i].mode === 'bus' && l.mode === 'metro' ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
+  return rides.slice(1).map((l, i) => (rides[i].mode === 'bus' && l.mode !== 'bus' ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
 }
 /** Si un viaje cambia de metro a metro en la estación preferida (`via`, su código). */
 const changesIn = (p, via) => p.legs.some((l, i) => i && l.mode === 'metro' && l.fromId === via && p.legs[i - 1].mode === 'metro' && p.legs[i - 1].toId === via);

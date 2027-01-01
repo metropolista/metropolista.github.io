@@ -15,7 +15,7 @@ import { openOrder } from './order.js';
 import { openVia } from './transbordo.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
-import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayDiff, dayName, hhmm } from './timetable.js';
+import { availableDays, inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayDiff, dayName, hhmm } from './timetable.js';
 import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
@@ -28,6 +28,8 @@ import { openSettings } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
 import { amounts, justRestored } from './copia.js';
+import { byRoad, KINDS, netsOf, trainsOn, visible } from './redes.js';
+import { trainDepartures } from './tren.js';
 import { locate, nearestFirst, onPosition, position, soon } from './ubicacion.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
@@ -35,7 +37,7 @@ const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
 const TRIP_KEY = 'viaje-v1';
 const LAST_KEY = 'seccion-v1'; // a la que se vuelve al cerrar el plano
-const MODES = ['both', 'metro', 'bus', 'access'];
+const MODES = ['both', 'rail', 'metro', 'bus', 'access'];
 const USUALS_KEY = 'habituales-v1';
 const USUAL_KEY = 'habitual-v1'; // cuando se llamaban habituales y solo se podía guardar uno
 const $ = (s) => document.querySelector(s);
@@ -56,12 +58,18 @@ const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const key = (s) => `${s.kind}:${s.id}`;
 const load = (k, fallback) => { try { return JSON.parse(localStorage.getItem(k)) ?? fallback; } catch { return fallback; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* almacenamiento bloqueado */ } };
+const TRAIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 18l-3 4M16 18l3 4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M12 1c5 0 7.500 3 8 7l.6 5.500A4 4 0 0 1 16.600 18H7.400a4 4 0 0 1-4-4.500L4 8c.5-4 3-7 8-7zM7.200 7l-.5 4h10.600l-.5-4z"/></svg>';
 function badge(kind, line) {
+  if (kind === 'tren') { // con un tren delante: la EMT también tiene C1, C2 y C3
+    const b = el('span', `badge tren ${line.split(' ')[0].toLowerCase()}`, line);
+    if (!byRoad(line)) b.insertAdjacentHTML('afterbegin', TRAIN);
+    return b;
+  }
   const b = el('span', `badge ${kind === 'bus' ? 'bus' : `metro l${line}`}`, line);
   if (kind === 'bus') b.style.background = busColor(line);
   return b;
 }
-const describe = (s) => `${s.kind === 'metro' ? 'Metro' : tr`Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? tr`líneas` : tr`línea`} ${s.lines}` : ''}`;
+const describe = (s) => `${s.kind === 'metro' ? 'Metro' : s.kind === 'tren' ? tr`Cercanías` : tr`Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? tr`líneas` : tr`línea`} ${s.lines}` : ''}`;
 const offline = () => navigator.onLine === false;
 const clock = (m) => {
   const t = Math.floor(valenciaSeconds() / 60) + m;
@@ -89,7 +97,7 @@ if (location.hash.startsWith('#/traer/')) {
 }
 // Lo guardado puede venir de un enlace: se descarta lo que no tenga la forma esperada.
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-const isStop = (s) => isObject(s) && ['metro', 'bus'].includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
+const isStop = (s) => isObject(s) && KINDS.includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
 const isEnd = (s) => isStop(s) || (isObject(s) && s.kind === 'place' && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon));
 const listOf = (x, ok) => (Array.isArray(x) ? x.filter(ok) : []);
 let favs = listOf(load(FAV_KEY, null), isStop);
@@ -97,7 +105,10 @@ const lines = [load(LINES_KEY, {})].find(isObject) ?? {}; // líneas y destinos 
 for (const k of Object.keys(lines)) if (!Array.isArray(lines[k]) || !lines[k].every((x) => typeof x === 'string')) delete lines[k];
 const trip = Object.fromEntries(Object.entries(load(TRIP_KEY, {})).filter(([k, v]) => (k === 'mode' ? MODES.includes(v) : ['from', 'to'].includes(k) && isEnd(v))));
 // El medio elegido vale para todo: lo que se busca y los favoritos. El de un enlace solo dura hasta salir de Trayectos.
+if (trip.mode === 'rail' && !trainsOn()) trip.mode = 'metro';
 let chosenMode = trip.mode ??= 'both';
+if (trainsOn()) $('#mode [value=both]').textContent = tr`Metro, bus y tren`; else $('#mode [value=rail]').remove();
+for (const end of ['from', 'to']) if (trip[end] && !visible(trip[end])) delete trip[end];
 function setMode(mode, keep) {
   if (keep) chosenMode = mode;
   trip.mode = mode;
@@ -123,7 +134,7 @@ function board(stop, limit, corner) {
   boards.push(b);
   const box = el('div', '', list, status);
   b.busy = true;
-  const live = stop.kind === 'bus' ? () => fetchDepartures(stop) : LIVE_API ? () => fetchMetroLive(stop.id) : null;
+  const live = stop.kind === 'bus' ? () => fetchDepartures(stop) : stop.kind === 'tren' ? () => trainDepartures(stop.id) : LIVE_API ? () => fetchMetroLive(stop.id) : null;
   timetableBoard(stop, limit, badge, live, { get: () => lines[key(stop)], set: (list) => { if (list) lines[key(stop)] = list; else delete lines[key(stop)]; store(LINES_KEY, lines); } }).catch(() => null).then((t) => {
     b.busy = false;
     if (!boards.includes(b)) return;
@@ -228,7 +239,7 @@ function openDays(days) {
 function openNotice(a) {
   const dialog = el('dialog', 'days');
   dialog.setAttribute('aria-label', tr`Aviso`);
-  const link = a.url ? el('a', 'btn main', a.kind === 'bus' ? tr`Ver el recorrido en la web de la EMT` : tr`Ver en la web de Metrovalencia`) : null;
+  const link = a.url ? el('a', 'btn main', a.kind === 'bus' ? tr`Ver el recorrido en la web de la EMT` : a.kind === 'tren' ? tr`Ver en la web de Renfe` : tr`Ver en la web de Metrovalencia`) : null;
   if (link) Object.assign(link, { href: a.url, target: '_blank', rel: 'noopener' });
   dialog.append(...[el('h2', '', a.title), el('div', 'chain', ...a.lines.map((l) => badge(a.kind, l))),
     alertWhen(a) ? el('strong', '', alertWhen(a)) : null, a.detail ? el('p', 'noticeText', a.detail) : null, link, btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
@@ -242,6 +253,7 @@ function openNotice(a) {
 const CARDS = 3;
 let usuals = listOf(load(USUALS_KEY, null) ?? [load(USUAL_KEY, null)], (u) => isObject(u) && isEnd(u.from) && isEnd(u.to))
   .map(({ from, to, via }) => ({ from, to, ...(typeof via === 'string' && { via }) })); // en el orden de la persona; `via`: estación donde prefiere cambiar
+const shownUsuals = () => usuals.filter((u) => visible(u.from) && visible(u.to)); // sin los de Cercanías, si están quitadas
 let ranked = null; // { at, me, list: [{ u, back, flipped }] }: orden y sentido, hasta que pasa media hora o se cambia de sitio
 let usualRun = 0;
 if (usuals.length) { delete trip.from; delete trip.to; } // con favoritos, al abrir la app se ven ellos y no el último viaje
@@ -251,7 +263,7 @@ const sameTrip = (a, b) => a && b && [a.from, a.to].map((s) => s && key(s)).sort
  * Los que salen del mismo sitio, en el orden de la persona. `flips`: sentidos cambiados a mano, que se respetan.
  */
 function rankUsuals(me, flips) {
-  return byOrder(usuals.map((u) => {
+  return byOrder(shownUsuals().map((u) => {
     const [a, b] = me ? [metres(me, u.from), metres(me, u.to)] : [0, 0];
     const by = flips.get(u);
     return { u, back: by ?? b < a, flipped: by != null, far: Math.round(Math.min(a, b) / 400) };
@@ -412,7 +424,12 @@ const openUsuals = () => openOrder({
 });
 $('#usualOrder').onclick = openUsuals;
 /** Cuando no hay viajes: si es por el medio elegido, lo dice. */
-const noTrips = (mode) => (mode === 'both' ? tr`No se han encontrado viajes ahora mismo.` : tr`No se han encontrado viajes solo en ${mode === 'access' ? 'metro' : mode} ahora mismo. Prueba con Metro y bus.`);
+const noTrips = (mode) => {
+  if (mode === 'both') return tr`No se han encontrado viajes ahora mismo.`;
+  if (mode === 'rail') return tr`No se han encontrado viajes en metro ni en tren ahora mismo. Prueba con Metro, bus y tren.`;
+  const only = mode === 'access' ? 'metro' : mode;
+  return trainsOn() ? tr`No se han encontrado viajes solo en ${only} ahora mismo. Prueba con Metro, bus y tren.` : tr`No se han encontrado viajes solo en ${only} ahora mismo. Prueba con Metro y bus.`;
+};
 const leaveAt = (walk, time) => (walk ? tr`Sal a las ${time}` : tr`Sale a las ${time}`);
 /** Hora a la que sale la persona: { walk: min andando hasta la primera parada, m: minutos que faltan, time }. Sin andar es la del metro o el bus. */
 function exit(p) {
@@ -454,7 +471,7 @@ function usualCard(r, run) {
       const text = ticketText(p);
       pass.hidden = !text;
       pass.textContent = text;
-      pass.dataset.zone = text && zoneOf(p, zones).replace('A o B', 'A');
+      pass.dataset.zone = (text && zoneOf(p, zones)?.replace('A o B', 'A')) || '';
     });
     const { date, minute } = valenciaNow();
     const now = exit(p);
@@ -469,8 +486,9 @@ function usualCard(r, run) {
   return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), warnings, pass), fill };
 }
 async function renderUsual() {
-  $('#usualHead').hidden = !usuals.length;
-    if (!usuals.length) { for (const id of ['#usual', '#usualMore']) { $(id).replaceChildren(); $(id).hidden = true; } usualRun++; return; }
+  const some = shownUsuals().length;
+  $('#usualHead').hidden = !some;
+  if (!some) { for (const id of ['#usual', '#usualMore']) { $(id).replaceChildren(); $(id).hidden = true; } usualRun++; return; }
   if (!stops.length) return;
   const run = ++usualRun;
   const me = await soon();
@@ -575,8 +593,10 @@ async function aroundMe() {
     setup({ at });
   } catch (e) { status.textContent = e.message; }
 }
+const shownFavs = () => favs.filter(visible); // sin las de Cercanías, si están quitadas
 /** Las favoritas en el orden elegido en los ajustes. El orden puesto a mano no se pierde. */
 function orderedFavs() {
+  const favs = shownFavs();
   if (!nearestFirst()) return favs;
   const me = position();
   const far = (s) => (Number.isFinite(s.lat) ? metres(me, s) : Infinity);
@@ -600,7 +620,7 @@ function renderHome() {
   const undo = removed && !isFav(removed.s) && el('div', 'card undo', el('span', '', tr`Has quitado ${removed.s.name}.`),
     btn(tr`Deshacer`, () => { favs.splice(removed.i, 0, removed.s); removed = null; saveFavs(); redraw(); }));
   $('#favs').replaceChildren(...[undo, ...cards].filter(Boolean),
-    ...(favs.length ? [] : [el('div', 'card welcome', el('h2', '', tr`Empieza por tus paradas`), el('p', 'muted', tr`Búscalas arriba por su nombre o escribe una dirección para ver las que tiene cerca. También puedes partir de donde estás.`), btn(tr`Ver paradas cerca de mí`, aroundMe, 'main'))]));
+    ...(shownFavs().length ? [] : [el('div', 'card welcome', el('h2', '', tr`Empieza por tus paradas`), el('p', 'muted', tr`Búscalas arriba por su nombre o escribe una dirección para ver las que tiene cerca. También puedes partir de donde estás.`), btn(tr`Ver paradas cerca de mí`, aroundMe, 'main'))]));
 }
 
 /** Cierra la ficha de una parada y vuelve a donde se estaba. Si la app se ha abierto en ella, a Paradas. */
@@ -633,7 +653,7 @@ function renderStop(kind, id) {
 function matches(text) {
   const q = norm(text);
   const words = q.split(/\s+/);
-  const score = (s) => (s.id === q && s.kind === 'bus' ? 0 : norm(s.name).startsWith(q) ? 1 : 2) + (s.kind === 'metro' ? 0 : 0.5);
+  const score = (s) => (s.id === q && s.kind === 'bus' ? 0 : norm(s.name).startsWith(q) ? 1 : 2) + (s.kind === 'bus' ? 0.5 : 0);
   return stops.filter((s) => {
     const lines = norm(s.lines).split(/[^a-z0-9]+/);
     return words.every((w) => norm(s.name).includes(w) || (s.kind === 'bus' && s.id === w) || lines.includes(w));
@@ -701,7 +721,7 @@ function finder(input, onPick, onEdit = () => {}, places = false) {
   };
   const offer = () => {
     if (!places || places === 'home') { out.hidden = true; return; }
-    out.replaceChildren(el('li', '', placeChips(pick)), ...(input.id === 'goal' ? [] : [pending(tr`Mi ubicación`, tr`Usa el GPS del móvil`, whereAmI)]), ...(favs.length ? [say(tr`Tus favoritas`), ...favs.map(option)] : []));
+    out.replaceChildren(el('li', '', placeChips(pick)), ...(input.id === 'goal' ? [] : [pending(tr`Mi ubicación`, tr`Usa el GPS del móvil`, whereAmI)]), ...(shownFavs().length ? [say(tr`Tus favoritas`), ...shownFavs().map(option)] : []));
     out.hidden = !out.children.length;
   };
   const search = placeSearch(
@@ -786,8 +806,7 @@ function chosenTime() {
 }
 /** Viajes para otro día u otra hora, solo con el horario previsto. */
 async function planLater(from, to, { arrive, date, minute }, mode) {
-  if (mode === 'access') mode = 'metro';
-  const nets = mode === 'both' ? ['metro', 'bus'] : [mode];
+  const nets = netsOf(mode);
   const via = viaOf(from, to);
   let base = { date, minute };
   let by = null;
@@ -825,7 +844,7 @@ function readEnd(part) {
 }
 function openTrip(from, to, mode) {
   Object.assign(trip, { from: readEnd(from), to: readEnd(to) });
-  if (['both', 'metro', 'bus'].includes(mode)) setMode(mode);
+  if (['both', 'metro', 'bus', ...(trainsOn() ? ['rail'] : [])].includes(mode)) setMode(mode);
   saveTrip();
   history.replaceState(null, '', '#/ir'); // al recargar no se pisa lo que se cambie después
 }
@@ -867,7 +886,8 @@ function step(l, target0, i, legs, origin, access) {
   return el('li', '',
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
     l.dest ? el('div', 'toward', ...bold(tr`Destino ${mark(l.dest)}`)) : null, // lo que hay que buscar en el letrero
-    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}`));
+    l.mode === 'tren' && byRoad(l.line) ? el('div', 'toward', tr`En autobús, en lugar del tren`) : null,
+    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}${l.platform ? ` · ${tr`vía ${l.platform}`}` : ''}`));
 }
 function onFootMark(min) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -904,6 +924,19 @@ function openZone(zone, rides) {
   document.body.append(dialog);
   dialog.showModal();
 }
+/** Billete de un viaje con algún tren. La zona no se dice: no consta en los datos de Renfe. */
+function openTrainTicket(mixed) {
+  const dialog = el('dialog', 'days run');
+  dialog.setAttribute('aria-label', tr`Billete para Cercanías`);
+  dialog.append(el('h2', '', tr`Billete para Cercanías`), el('p', '', mixed ? tr`Con SUMA vale el mismo billete para todo el viaje. El sencillo de Metrovalencia y la TuiN no sirven en el tren.` : tr`Vale SUMA o un billete de Renfe. El sencillo de Metrovalencia y la TuiN no sirven.`),
+    ...(mixed ? [el('p', '', tr`Con SUMA 10 es gratis un transbordo entre metro, bus y tren, antes de 90 minutos si viajas por una zona o de 110 si son más.`)] : []),
+    el('p', '', tr`Valida al entrar y también al salir.`),
+    el('p', 'muted', tr`No sabemos en qué zona está cada estación de tren: míralo en la máquina al comprar.`), btn(tr`Qué billete necesitas`, () => { dialog.close(); location.hash = '#/tarjetas'; }), btn(tr`Cerrar`, () => dialog.close()));
+  closeOutside(dialog);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function changesText(p) {
   const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
   if (!changes.length) return el('span', 'muted', tr`Sin transbordo`);
@@ -928,9 +961,10 @@ function waySteps(p) {
 }
 /** Billete que hace falta, en corto; vacío si no se sabe. En el bus no valen los de Metrovalencia, y SUMA sirve para todo. */
 function ticketText(p) {
+  const uses = (mode) => p.legs.some((l) => l.mode === mode);
+  if (uses('tren')) return uses('metro') || uses('bus') ? tr`Billete SUMA` : tr`Billete SUMA o de Renfe`;
   const zone = zones && zoneOf(p, zones);
   if (!zone) return '';
-  const uses = (mode) => p.legs.some((l) => l.mode === mode);
   if (!uses('metro')) return tr`Billete EMT o SUMA`;
   return uses('bus') ? tr`Billete SUMA de zona ${zoneName(zone)}` : tr`Billete de zona ${zoneName(zone)}`;
 }
@@ -947,6 +981,7 @@ function planCard(p, target = trip.to, origin = trip.from, at = undefined) {
   if (last.mode === 'walk') chain.lastChild.before('→', onFootMark(last.min));
   const zone = zones && zoneOf(p, zones);
   if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
+  if (rides.some((l) => l.mode === 'tren')) { const mixed = rides.some((l) => l.mode !== 'tren'); chain.append(btn(mixed ? 'SUMA' : tr`Billete`, () => openTrainTicket(mixed), 'zone', tr`Billete para Cercanías`)); }
   const warnings = el('div', 'notices');
   planNotices(warnings, p, at, later);
   return el('article', 'card',
@@ -958,7 +993,8 @@ async function startTrip(b, p, from, to) {
   b.disabled = true;
   try {
     const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
-    const mode = p.access ? 'access' : p.legs.some((l) => l.mode === 'bus') && trip.mode !== 'bus' ? 'both' : trip.mode;
+    const uses = (m) => p.legs.some((l) => l.mode === m);
+    const mode = p.access ? 'access' : uses('bus') && trip.mode !== 'bus' ? 'both' : uses('tren') && trip.mode !== 'both' ? 'rail' : trip.mode;
     follow.start(buildNodes(p, from, to, rides), to.name, p.access, { goal: { kind: to.kind, id: to.id, name: to.name, lat: to.lat, lon: to.lon }, mode, via: viaOf(from, to) });
   } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
@@ -991,14 +1027,14 @@ async function findPlans(from, to, mode, onPart) {
   const place = (plan) => (hasPlace ? plan() : Promise.reject(new Error('Sin coordenadas')));
   const got = [[], [], []];
   const via = viaOf(from, to);
-  const join = () => preferredFirst(prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')], via), via, via ? 7 : 5); // con transbordo preferido caben también las horas de la tarjeta
+  const join = () => preferredFirst(prune([...got[0], ...got[1], ...got[2].filter((p) => !['metro', 'bus'].includes(p.kind))], via), via, via ? 7 : 5); // con transbordo preferido caben también las horas de la tarjeta
   const [metro, bus, mixed] = await Promise.allSettled([
     mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline(), via })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
     // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario. También si la persona ha cambiado su paso al andar: la EMT usa el suyo.
-    mode === 'metro' ? [] : place(() => (offline() || changed(['pace']) ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
-    mode === 'both' ? place(() => planCombined(from, to, stops)) : [],
+    ['metro', 'rail'].includes(mode) ? [] : place(() => (offline() || changed(['pace']) ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
+    mode === 'both' || mode === 'rail' ? place(() => planCombined(from, to, stops, netsOf(mode), { live: !offline(), via })) : [],
   ].map(async (p, i) => { got[i] = await p; if (got[i].length) onPart?.(join()); }));
-  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && tr`metro con bus`].filter(Boolean);
+  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && (mode === 'rail' ? tr`metro con tren` : trainsOn() ? tr`metro, bus y tren` : tr`metro con bus`)].filter(Boolean);
   return { plans: join(), failed };
 }
 /** Para los favoritos: lo que haya a los 4 segundos o, si aún no hay nada, lo primero que llegue. */
@@ -1055,13 +1091,14 @@ async function calculate() {
     const what = other.arrive ? (day ? tr`Llegando antes de las ${at} del ${day}` : tr`Llegando antes de las ${at} de hoy`)
       : day ? tr`Saliendo desde las ${at} del ${day}` : tr`Saliendo desde las ${at} de hoy`;
     let found = [];
+    let noTrains = '';
     const now = valenciaNow();
     let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? tr`Esa hora ya ha pasado.` : '';
-    if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
+    if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; if (netsOf(mode).includes('tren') && !(await availableDays('tren').catch(() => [other.date])).includes(other.date)) noTrains = tr`Renfe aún no ha publicado el horario de ese día: faltan los trenes.`; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
     if (run !== planRun) return;
     const about = await drawPlans(found, to, from, tr`Llegan después de las ${at}`, other.arrive && other.minute < 240 ? addDays(other.date, -1) : other.date);
     if (run !== planRun) return;
-    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date, other.minute), about].filter(Boolean).join(' ');
+    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date, other.minute), noTrains, about].filter(Boolean).join(' ');
     return;
   }
   await exitsReady;
@@ -1119,7 +1156,7 @@ async function verify(...ends) {
 async function onward({ from, to, mode, via, ...here }) {
   const [at, goal] = [from, to].map((s) => find(s.kind, s.id) ?? s);
   if (!stops.length || !Number.isFinite(at.lat)) throw new Error('Sin paradas');
-  const nets = mode === 'both' ? ['metro', 'bus'] : [mode === 'access' ? 'metro' : mode];
+  const nets = netsOf(mode);
   const hub = via === at.id ? null : via;
   let plans = preferredFirst(await planCombined(at, goal, stops, nets, { here, via: hub }), hub, 3);
   const got = mode === 'access' ? await checkTrips(plans).catch(() => null) : null;
@@ -1214,7 +1251,7 @@ const refresh = () => (view === 'trip' ? Promise.all([detail ? null : renderUsua
 const running = new Map(); // archivo: su versión (ETag) al abrir la app
 const appFiles = () => [location.href.split('#')[0], ...new Set([
   ...performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.startsWith(location.origin) && /\.(js|css|woff2)(\?|$)/.test(n)),
-  ...['metro', 'bus'].map((k) => new URL(`horarios/${k}/dias.json`, location.href).href),
+  ...netsOf('both').map((k) => new URL(`horarios/${k}/dias.json`, location.href).href),
 ])];
 const versionOf = async (file, cache) => {
   const r = await fetch(file, { cache, signal: AbortSignal.timeout(10000) });
@@ -1277,7 +1314,7 @@ async function keepCopy() {
   if (!sw.controller) await new Promise((ok) => { sw.addEventListener('controllerchange', ok, { once: true }); });
   const files = [...appFiles(), 'accesos.json', 'manifest.webmanifest', 'manifest-oscuro.webmanifest', 'icon-192-v3.png', 'icon-v3.svg', 'idioma-ca.js', 'idioma-en.js'];
   const kept = new Set();
-  for (const net of ['metro', 'bus']) {
+  for (const net of netsOf('both')) {
     const { days } = await (await fetch(`horarios/${net}/dias.json`)).json();
     for (const n of Object.values(days)) kept.add(new URL(`horarios/${net}/viajes-${n}.json`, location.href).href);
     const { date } = valenciaNow();

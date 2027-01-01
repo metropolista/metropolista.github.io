@@ -5,17 +5,19 @@ import { effort } from './cambios.js';
 import { whereAmI } from './places.js';
 import { locate as checkLocation, useLocation } from './ubicacion.js';
 import { tr, lang } from './i18n.js';
+import { netsOf } from './redes.js';
 import { nameOf } from './calles.js';
 import { bikesNear, showBikes } from './bicis.js';
 import { walkLink } from './maps.js';
 
-const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 } }; // metros y paradas de cada red
+const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 }, tren: { max: 2000, count: 2 } }; // metros y paradas de cada red
 const TILES = 'https://tiles.openfreemap.org';
-// Metro de frente y autobús de lado.
+// Metro de frente, autobús de lado y tren de Cercanías con sus vías.
 const ICONS = {
   metro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 18l-3 5M16 18l3 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M8 1h8a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5zM7.5 5.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1zM8 14a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM16 14a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z"/></svg>',
   bus: '<svg viewBox="0 0 30 22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M4 2h20.5a3 3 0 0 1 2.9 2.3L29 11v5.500a1.500 1.500 0 0 1-1.500 1.500h-2a3.800 3.800 0 0 0-7.500 0H12a3.800 3.800 0 0 0-7.500 0h-2A1.500 1.500 0 0 1 1 16.500V5a3 3 0 0 1 3-3zM4.500 5.500v5h5v-5zM12 5.500v5h5v-5zM19.500 5.500v5h6.300l-1.200-5z"/><circle cx="8.200" cy="18.500" r="2.600" fill="currentColor"/><circle cx="21.800" cy="18.500" r="2.600" fill="currentColor"/></svg>',
   bike: '<svg viewBox="0 0 30 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="15" r="5"/><circle cx="23" cy="15" r="5"/><path d="M7 15l4.500-8.500h8L23 15M11.500 6.500L15 15l4.500-8.500M7 15h8M9.500 4h4M19.500 6.500L18.500 3H22"/></g></svg>',
+  tren: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 18.500L5 23M15.500 18.500L19 23M6.800 21h10.400" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M12 1c4.500 0 7 2.600 7.600 6.500l.9 6.300A4 4 0 0 1 16.500 18h-9a4 4 0 0 1-4-4.200l.9-6.300C5 3.600 7.500 1 12 1zM7.600 7l-.5 3.500h9.800L16.400 7zM11 13h2v2.500h-2z"/></svg>',
 };
 const icon = (kind, cls) => { const i = document.createElement('i'); i.className = `${cls} ${kind}`; i.innerHTML = ICONS[kind]; return i; };
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -226,12 +228,12 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     const near = (kind) => stops.filter((s) => s.kind === kind && Number.isFinite(s.lat))
       .map((s) => ({ s, m: from.kind === s.kind && from.id === s.id ? 0 : metres(from, s) })).filter((x) => x.m <= AROUND[kind].max)
       .sort((a, b) => a.m - b.m).slice(0, AROUND[kind].count).map(({ s }) => ({ s, walk: walkTo(from, s), plan: null }));
-    const next = [...near('metro'), ...near('bus')].sort((a, b) => a.walk - b.walk);
+    const next = [...near('metro'), ...near('bus'), ...near('tren')].sort((a, b) => a.walk - b.walk);
     if (!next.length) {
       rows = [];
       drawList();
       loadBikes(id);
-      status.textContent = tr`No hay paradas de metro ni de la EMT cerca. Prueba con una dirección de València.`;
+      status.textContent = tr`No hay paradas cerca. Prueba con una dirección de València.`;
       $('#hereField').hidden = false;
       $('#map').hidden = $('#mapBy').hidden = true;
       return;
@@ -241,7 +243,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
       loadBikes(id);
       if (fit) { status.textContent = tr`Calculando la mejor opción…`; rows = next; $('#nearStops').replaceChildren(); drawMap(true); }
       try {
-        const plans = await planByStop(from, goal, stops, next.map((r) => [key(r.s), r.walk]));
+        const plans = await planByStop(from, goal, stops, next.map((r) => [key(r.s), r.walk]), netsOf('both'));
         if (id !== run) return;
         next.forEach((r) => { r.plan = plans.get(key(r.s)) ?? null; });
         const good = worthwhile(next);

@@ -1,10 +1,10 @@
-"""Convierte los GTFS oficiales de Metrovalencia y la EMT en ficheros pequeños por parada.
+"""Convierte los GTFS oficiales de Metrovalencia, la EMT y Renfe Cercanías en ficheros pequeños por parada.
 
-Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip]
-Sin argumentos descarga los dos. Si uno falla, conserva sus ficheros anteriores,
-actualiza el otro y termina con error: DOWN si solo es que no responde (contraste.py).
+Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip] [tren=fichero.zip]
+Sin argumentos los descarga todos. Si uno falla, conserva sus ficheros anteriores,
+actualiza los otros y termina con error: DOWN si solo es que no responde (contraste.py).
 """
-import collections, csv, datetime, hashlib, http.client, io, json, pathlib, shutil, sys, time, urllib.request, zipfile
+import collections, csv, datetime, hashlib, http.client, io, json, pathlib, re, shutil, sys, time, urllib.request, zipfile
 
 from contraste import DOWN
 from especiales import special
@@ -16,7 +16,9 @@ OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c
 FEEDS = {
     'metro': ('https://www.metrovalencia.es/google_transit_feed/google_transit.zip', 100),
     'bus': (OPENDATA, 800),
+    'tren': ('https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip', 50),
 }
+CORE = '40'  # núcleo de València en los códigos de Renfe, que publica toda España junta
 WEEK = 'monday tuesday wednesday thursday friday saturday sunday'.split()
 
 
@@ -26,6 +28,56 @@ def dump(path, value):
 
 def day(text):
     return datetime.datetime.strptime(text.strip(), '%Y%m%d').date()
+
+
+def renfe(data):
+    """Lo de València en un GTFS aparte: el de Renfe trae toda España (más de 10 millones de horas) y rellena los campos con espacios.
+
+    Los tramos que hace un autobús en vez del tren se llaman «C3 bus», para que se sepa antes de ir a la estación.
+    """
+    z = zipfile.ZipFile(io.BytesIO(data))
+
+    def rows(name):
+        with z.open(name) as f:
+            lines = ([c.strip() for c in row] for row in csv.reader(io.TextIOWrapper(f, 'utf-8-sig')))
+            head = next(lines)
+            yield from (dict(zip(head, row)) for row in lines)
+
+    routes = {r['route_id']: r for r in rows('routes.txt') if r['route_id'].startswith(CORE)}
+    for r in routes.values():
+        if r['route_type'] == '3':
+            r['route_short_name'] += ' bus'
+    trips = {t['trip_id']: t for t in rows('trips.txt') if t['route_id'] in routes}
+    services = {t['service_id'] for t in trips.values()}
+    times = []
+    with z.open('stop_times.txt') as f:
+        head = [c.strip() for c in f.readline().decode('utf-8-sig').split(',')]
+        trip = head.index('trip_id')
+        known = {t.encode() for t in trips}
+        for row in f:  # sin montar cada fila: casi ninguna es de aquí
+            if row.split(b',', trip + 1)[trip].strip() in known:
+                times.append(dict(zip(head, (c.strip() for c in row.decode().split(',')))))
+    used = {t['stop_id'] for t in times}
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as small:
+        for name, table in (('routes.txt', list(routes.values())), ('trips.txt', list(trips.values())), ('stop_times.txt', times),
+                            ('calendar.txt', [c for c in rows('calendar.txt') if c['service_id'] in services]), ('stops.txt', [s for s in rows('stops.txt') if s['stop_id'] in used])):
+            if not table:
+                raise ValueError(f'Renfe: nada de València en {name}')
+            text = io.StringIO()
+            w = csv.DictWriter(text, table[0])
+            w.writeheader()
+            w.writerows(table)
+            small.writestr(name, text.getvalue())
+    return out.getvalue()
+
+
+def train(trip):
+    """Número del tren dentro de su código («4065V24334C6»): es el que trae el directo de Renfe."""
+    m = re.fullmatch(r'\d{4}[A-Z](\d+)(?:C\d+|ER\d+)', trip)
+    if not m:
+        raise ValueError(f'código de tren desconocido: {trip}')
+    return m[1]
 
 
 def convert(net, data, min_stops):
@@ -75,7 +127,7 @@ def convert(net, data, min_stops):
     content = collections.defaultdict(list)
     for trip, stops in calls.items():
         t = trips[trip]
-        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops]))
+        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops], *([train(trip)] if net == 'tren' else [])))
     kinds = {}
     for s in dict.fromkeys(days[d] for d in sorted(days)):
         runs = sorted(json.dumps(r, ensure_ascii=False) for service in s for r in content[service])
@@ -102,15 +154,22 @@ def convert(net, data, min_stops):
         dump(out / f'{stop}.json', {'dest': list(dest), 'lists': lists, 'byDay': by_day})
     if net == 'metro':
         network(calls, trips, line)
-    # [código, nombre, líneas, latitud, longitud] y, en el metro, la zona tarifaria: A, B, 'A B' (solape) o + (aeropuerto)
+    # [código, nombre, líneas, latitud, longitud] y, en el metro, la zona tarifaria: A, B, 'A B' (solape) o + (aeropuerto).
+    # En Cercanías, si se puede subir en silla de ruedas: 1, sí; 2, no.
     zone = {i: (s.get('zone_id') or '').strip() for i, s in stop_rows.items()}
     if net == 'metro' and not {zone[i] for i in by_service} <= {'A', 'B', 'A B', '+'}:
         raise ValueError(f'zonas desconocidas: {sorted({zone[i] for i in by_service})}')
-    dump(out / 'paradas.json', [[i, name[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
-                                 round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([zone[i]] if net == 'metro' else [])] for i, s in sorted(by_service.items())])
+    extra = {'metro': zone, 'tren': {i: (s.get('wheelchair_boarding') or '').strip() for i, s in stop_rows.items()}}.get(net)
+    shown = dict(name)
+    if net == 'tren':  # Xàtiva y Sagunt son también estaciones de metro de València
+        metro = {s[1] for s in json.loads((ROOT / 'horarios' / 'metro' / 'paradas.json').read_text('utf-8'))}
+        shown = {i: f'{n} (Cercanías)' if n in metro else n for i, n in name.items()}
+    dump(out / 'paradas.json', [[i, shown[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
+                                 round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([extra[i]] if extra else [])] for i, s in sorted(by_service.items())])
     journeys(out, kinds, calls, trips, line, name, net)
     tracks(out, {(line[trips[t]['route_id']], trips[t]['shape_id']) for t in calls if (trips[t].get('shape_id') or '').strip()}, rows('shapes.txt') if 'shapes.txt' in z.namelist() else ())
-    special(out)
+    if net != 'tren':
+        special(out)
     print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
     if max(days) < today + datetime.timedelta(4):
         raise ValueError(f'el horario publicado acaba el {max(days)}')
@@ -121,6 +180,7 @@ def journeys(out, kinds, calls, trips, line, name, net):
 
     { stops: [ids], dest: [nombres], routes: [[línea, destino, [paradas], [recorridos], [viajes]], ...] }
     recorrido: minutos entre paradas; viaje: hora de salida (diferencia con la anterior), recorrido.
+    En Cercanías cada ruta lleva además los números de sus trenes, en el mismo orden que los viajes.
     """
     by_service = collections.defaultdict(list)
     for trip in calls:
@@ -133,14 +193,14 @@ def journeys(out, kinds, calls, trips, line, name, net):
                 end = name[run[-1][1]] if net == 'metro' else trips[trip]['trip_headsign'].strip() or name[run[-1][1]]
                 ids = tuple(stops.setdefault(s, len(stops)) for _, s, _ in run)
                 times = [t for _, _, t in run]
-                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids].add((times[0], tuple(b - a for a, b in zip(times, times[1:]))))
+                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids].add((times[0], tuple(b - a for a, b in zip(times, times[1:])), *([train(trip)] if net == 'tren' else [])))
         packed = []
         for (l, d, ids), runs in sorted(routes.items()):
             shapes, list_, before = {}, [], 0
-            for start, hops in sorted(runs):
+            for start, hops, *_ in sorted(runs):
                 list_ += [start - before, shapes.setdefault(hops, len(shapes))]
                 before = start
-            packed.append([l, d, ids, list(shapes), list_])
+            packed.append([l, d, ids, list(shapes), list_, *([[r[2] for r in sorted(runs)]] if net == 'tren' else [])])
         dump(out / f'viajes-{i}.json', {'stops': list(stops), 'dest': list(dest), 'routes': packed})
 
 
@@ -212,7 +272,7 @@ def main():
             continue
         try:
             data = pathlib.Path(files[net]).read_bytes() if files else download(url)
-            convert(net, data, min_stops)
+            convert(net, renfe(data) if net == 'tren' else data, min_stops)
         except Down as e:
             print(f'{net} no responde: {e}. Se conservan sus horarios.', file=sys.stderr)
             failed = (failed or DOWN) if lasting(net) else 1

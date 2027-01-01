@@ -1,5 +1,7 @@
 // Avisos que afectan a una parada o a un trayecto (cortes, desvíos y paradas suprimidas) y días en que cambia el servicio.
 import { LIVE_API } from './sources.js';
+import { trainsNow } from './tren.js';
+import { byRoad } from './redes.js';
 import { valenciaNow, addDays, dayDiff, json as file } from './timetable.js';
 import { daysIn } from './fechas.js';
 import { dayLabel } from './festivos.js';
@@ -47,6 +49,21 @@ const ask = {
   server: () => json(`${LIVE_API}/api/avisos${lang === 'es' ? '' : `?lang=${lang}`}`),
   metro: async () => (await load('server')).alerts.map((a) => ({ ...a, kind: 'metro', now: true, detail: '', url: `https://www.metrovalencia.es/${{ es: 'es/avisos-e-incidencias', ca: 'ca/avisos-i-incidencies', en: 'en/service-updates' }[lang]}/` })),
 };
+/** Renfe no pone título: sirve el principio del texto. */
+function readRenfe(notices) {
+  return (notices ?? []).map((n) => {
+    const detail = (lang === 'ca' ? n.text.ca : n.text.es).replace(/^#/, '');
+    const [first] = detail.match(/^.{20,}?[.:](?=\s|$)/) ?? [detail];
+    const title = first.replace(/[.:]$/, '');
+    // Que en fiestas cambie el horario ya lo dicen las horas del viaje: eso solo sale en la estación.
+    return { kind: 'tren', now: true, routine: /festiv/i.test(n.text.es) && /horario/i.test(n.text.es) && !/huelga|suprim|cancel/i.test(n.text.es), lines: n.lines, title: title.length > 110 ? `${title.slice(0, 107).replace(/\s+\S*$/, '')}…` : title, detail, url: n.url, station: /accesib/i.test(n.text.es) ? n.text.es.match(/estación de ([^,.]+?)(?= para | por |[,.])/i)?.[1] : '' };
+  });
+}
+ask.tren = async () => readRenfe((await trainsNow()).notices);
+const same = (a, b) => [a, b].map((s) => String(s).normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()).reduce((x, y) => x.includes(y) || y.includes(x));
+/** Un aviso de accesibilidad de una estación solo interesa a quien pasa por ella. */
+const elsewhere = (a, names) => !!a.station && !names.some((n) => n && same(n, a.station));
+const lineOf = (l) => (byRoad(l) ? l.slice(0, -4) : l);
 function load(kind) {
   if (!(kept.get(kind)?.until > Date.now())) {
     const p = ask[kind]();
@@ -69,11 +86,11 @@ export function active(a, { date, minute }) {
 }
 /** Los avisos de una parada, con las líneas suyas a las que afectan. */
 export async function alertsFor(stop, now = valenciaNow()) {
-  const mine = String(stop.lines ?? '').split(/,\s*/).filter(Boolean);
+  const mine = [...new Set(String(stop.lines ?? '').split(/,\s*/).filter(Boolean).map(lineOf))];
   return (await load(stop.kind)).filter((a) => !a.info && active(a, now)).flatMap((a) => {
     const lines = a.lines.length ? mine.filter((l) => a.lines.includes(l)) : mine;
     const here = stop.kind === 'bus' && new RegExp(`(^|\\D)${stop.id}(\\D|$)`).test(a.all) && /suprimid|fuera de servicio/i.test(a.all);
-    if (!lines.length) return [];
+    if (!lines.length || elsewhere(a, [stop.name])) return [];
     // Las obras sin fecha de fin duran meses: solo interesan si nombran la parada.
     return a.now || a.to || here ? [{ ...a, lines, here }] : [];
   }).sort((a, b) => b.here - a.here);
@@ -106,11 +123,11 @@ export async function alertsForPlan(plan, at = valenciaNow(), later = false) {
   // Si una red no responde se enseñan los avisos de la otra.
   const all = (await Promise.all(kinds.map((k) => load(k).catch(() => [])))).flat();
   return all.flatMap((a) => {
-    if (a.info || (a.now ? later : !during(a, at.date, start, end))) return [];
+    if (a.info || a.routine || (a.now ? later : !during(a, at.date, start, end))) return [];
     const mine = rides.filter((l) => l.mode === a.kind);
-    const own = [...new Set(mine.flatMap((l) => String(l.line).split('/')))];
+    const own = [...new Set(mine.flatMap((l) => lineOf(String(l.line)).split('/')))];
     const lines = a.lines.length ? own.filter((l) => a.lines.includes(l)) : own;
-    if (!lines.length) return [];
+    if (!lines.length || elsewhere(a, mine.flatMap((l) => [l.fromName, l.toName]))) return [];
     const ends = mine.flatMap((l) => [l.stopId, l.fromId, l.toId]).filter(Boolean);
     const shut = a.kind === 'bus' && /suprimid|fuera de servicio/i.test(a.all);
     const here = shut && ends.some((id) => new RegExp(`(^|\\D)${id}(\\D|$)`).test(a.all));

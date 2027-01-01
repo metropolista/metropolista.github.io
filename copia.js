@@ -9,7 +9,7 @@ const BEFORE = 'antes-de-copia'; // en sessionStorage: lo que había antes de re
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isPlace = (s) => isObject(s) && s.kind === 'place' && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon);
-const isStop = (s) => isObject(s) && ['metro', 'bus'].includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
+const isStop = (s) => isObject(s) && ['metro', 'bus', 'tren'].includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
 const isEnd = (s) => isStop(s) || isPlace(s);
 const list = (ok) => (x) => (Array.isArray(x) ? x.filter(ok) : undefined);
 const oneOf = (...values) => (x) => (values.includes(x) ? x : undefined);
@@ -21,7 +21,7 @@ const DATA = {
   'habituales-v1': list((u) => isObject(u) && isEnd(u.from) && isEnd(u.to)),
   'favoritas-v1': list(isStop),
   'lineas-v1': fields((v) => Array.isArray(v) && v.every((x) => typeof x === 'string')),
-  'viaje-v1': (x) => (isObject(x) && ['both', 'metro', 'bus', 'access'].includes(x.mode) ? { mode: x.mode } : undefined), // el medio elegido, no el último viaje
+  'viaje-v1': (x) => (isObject(x) && ['both', 'rail', 'metro', 'bus', 'access'].includes(x.mode) ? { mode: x.mode } : undefined), // el medio elegido, no el último viaje
   tiempos: fields(Number.isFinite),
 };
 const PLAIN = { // estos se guardan tal cual, sin JSON
@@ -30,6 +30,7 @@ const PLAIN = { // estos se guardan tal cual, sin JSON
   'orden-paradas': oneOf('cerca', 'mio'),
   accesibilidad: oneOf('si', 'no'),
   bicis: oneOf('si', 'no'),
+  cercanias: oneOf('si', 'no'),
   mapas: oneOf('google', 'apple', 'otra'), // si en el otro móvil no se puede elegir, allí se usa la de siempre
   ubicacion: oneOf('no'), // el «Sí» depende del permiso de cada móvil
 };

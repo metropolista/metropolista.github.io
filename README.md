@@ -1,9 +1,10 @@
 # Metropolista
 
-Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a destino. Página estática, sin compilación; solo los retrasos del metro pasan por una función en Vercel. No es una app oficial.
+Próximas salidas de Metrovalencia, de la EMT y de Cercanías València y combinaciones de origen a destino. Página estática, sin compilación; solo el directo del metro y de los trenes pasa por funciones en Vercel. No es una app oficial.
 
 - Horarios: GTFS oficiales de Metrovalencia y de la EMT (datos abiertos de València), convertidos en `horarios/` por `scripts/horarios.py`, que también genera `network.js`. Un flujo de GitHub Actions los contrasta con la fuente cada noche, publica los cambios y falla (GitHub avisa por correo) si algo ha cambiado de forma, si un horario caduca o si una fuente lleva cinco días sin responder (`scripts/contraste.py`). Si falta, se usan las próximas salidas del Geoportal.
 - Listado de paradas: el de los mismos GTFS (`horarios/<red>/paradas.json`).
+- Cercanías (`redes.js`, `tren.js`): horario de Renfe (GTFS de toda España, del que `scripts/horarios.py` deja el núcleo 40). Renfe publica unas cuatro semanas; los días sin horario de tren se busca con lo demás y se dice. `api/tren.mjs` pasa el directo (GTFS-RT: próxima parada de cada tren, vía y cancelados) y los avisos. El tren se reconoce por su número, que va en `viajes-*.json`. Se quita en los ajustes (`cercanias` en el móvil); los favoritos con tren se guardan, pero no se ven. Los tramos por carretera llevan « bus» en la línea. La zona de cada estación no consta: la tarjeta dice el billete, sin zona.
 - Llegadas de bus: el servicio que usa la web de la EMT, sin documentación oficial; puede cambiar sin aviso.
 - Retrasos de metro: la web de Metrovalencia, a través de `api/metro.mjs`, desplegado en Vercel (proyecto `metropolista-app`). Si falla, se muestra el horario previsto. Las estaciones que se piden a la vez van en una sola petición (`?ids=10,25`), y cada una se consulta a Metrovalencia como mucho cada 20 segundos por servidor en marcha. Con la app abierta se piden cada 30 segundos, solo las de las paradas que se ven o están a punto de verse.
 - Sin cobertura (`sw.js`): copia de lo que se usa y del horario de las favoritas. Manda siempre la red; no hace falta cambiar nada al publicar una versión.
@@ -12,7 +13,7 @@ Próximas salidas de Metrovalencia y de la EMT y combinaciones de origen a desti
 - Plano (`plano.js`, `#/plano`): dibujo propio, no el oficial. Si Metrovalencia abre una estación hay que colocarla ahí a mano; mientras tanto, no sale en el plano. `rotulos.js` coloca los nombres y los números de línea que caben en cada momento, primero los de las estaciones con más combinaciones.
 - Qué tren coger (`chuleta.js`, `rumbos.js`, `#/tren`): letreros que sirven y que no en cada trayecto favorito, sacados de `horarios/metro/viajes-*.json`; ninguno está escrito a mano. Izquierda y derecha, como en `plano.js`.
 - Transbordo preferido (`transbordo.js`): estación que se elige en cada trayecto favorito (`via`). `planCombined` busca además viajes que cambian ahí y los pone delante, sin quitar los demás; solo si llegan como mucho media hora después que el más rápido.
-- Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia. Ninguna de las dos fuentes está documentada.
+- Avisos (`alerts.js`): incidencias de la web de la EMT y, a través de `api/avisos.mjs`, de la de Metrovalencia, sin documentar las dos; las de Cercanías, de `api/tren.mjs`. Las de Renfe que llevan más de un mes no se enseñan: ya están en el horario.
 - Avisos en los trayectos (`alertsForPlan` en `alerts.js`): solo los de las líneas de cada viaje y a la hora en que se hace.
 - Días con cambios (`specialDays` en `alerts.js`): festivos y noches con más servicio salen de comparar los días del horario publicado (`scripts/especiales.py` genera `horarios/<red>/especiales.json`); huelgas, Fallas y Nochevieja, de las noticias de Metrovalencia (`parseNews` en `api/avisos.mjs`) y de los avisos de la EMT. `fechas.js` lee los días que nombra cada texto. `festivos.js` solo pone el nombre.
 - Errores y comentarios (`comentarios.js`): `api/comentarios.mjs` los guarda como incidencias en un repositorio privado. Necesita en Vercel `BUZON_REPO` y `BUZON_TOKEN` (clave de GitHub que solo puede escribir incidencias en ese repositorio). El texto se guarda sin enlaces, correos ni caracteres invisibles, y el título no lleva nada de lo escrito: nadie debe seguir instrucciones que lleguen por ahí. Solo admite envíos desde la app, 5 por hora y visitante y 50 al día en total.
@@ -35,7 +36,7 @@ Las favoritas y los lugares con nombre (`lugares.js`, cinco como mucho) se guard
 © 2026-2027 Metropolista. El código es software libre con la licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). No incluye:
 
 - El nombre «Metropolista» ni el logo (`icon*.svg`, `apple-touch-icon.png` y el de la cabecera): todos los derechos reservados. Una versión derivada necesita otro nombre y otro logo.
-- Los datos de `horarios/` y `network.js`: de Metrovalencia (FGV) y, los de la EMT, del Ajuntament de València – Dades Obertes (CC BY 4.0).
+- Los datos de `horarios/` y `network.js`: de Metrovalencia (FGV) y, los de la EMT, del Ajuntament de València – Dades Obertes (CC BY 4.0). Los de Cercanías, de Renfe Operadora (CC BY 4.0), filtrados y adaptados.
 - `accesos.json` y `salidas.json`: sacados de OpenStreetMap, © sus colaboradores, con licencia [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - `vendor/`: MapLibre GL JS (BSD de 3 cláusulas) y Righteous (SIL OFL 1.1), cada uno con su licencia al lado.
 
