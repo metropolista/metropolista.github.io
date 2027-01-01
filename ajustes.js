@@ -3,6 +3,7 @@ import { closeOutside } from './dialog.js';
 import { shown } from './access.js';
 import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
+import { mapApp, mapApps } from './maps.js';
 import { changed } from './tiempos.js';
 import { openTimes } from './tiempos-ventana.js';
 import { openCopy } from './copia.js';
@@ -44,6 +45,13 @@ const options = () => [
     note: wantsNearest() && !useLocation() ? tr`Sin tu ubicación se usa tu orden.` : '',
     pick: (value) => setOrder(value).then((ok) => (ok ? '' : BLOCKED)),
   },
+  ...(mapApps.length > 1 ? [{
+    title: tr`App de mapas`,
+    values: mapApps.map((id) => [id, { google: 'Google Maps', apple: tr`Mapas de Apple`, otra: tr`Otra` }[id]]),
+    current: mapApp(),
+    note: mapApp() === 'otra' ? tr`Se abre la que tengas en el móvil, solo con el punto de llegada: la ruta a pie se pide allí.` : tr`La que se abre al tocar «Camino en Maps».`,
+    pick: async (value) => { save('mapas', value); dispatchEvent(new Event('hashchange')); },
+  }] : []),
   {
     title: tr`Mostrar accesibilidad`,
     values: [['si', tr`Sí`], ['no', tr`No`]],
