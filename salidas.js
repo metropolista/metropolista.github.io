@@ -1,4 +1,4 @@
-// Por qué salida salir del metro según a dónde se va después andando.
+// Por qué salida salir del metro según a dónde se va después andando, y por cuál entrar según de dónde se viene.
 // salidas.json lo genera scripts/salidas.py: [latitud, longitud, nombre], con el nombre vacío si no consta o es ambiguo.
 import { json } from './timetable.js';
 import { metres } from './planner.js';
@@ -22,6 +22,12 @@ export function exitFor(id, to) {
   return !names.length || names.length > 2 || names.includes('') ? null : { names, lat: exits[0].lat, lon: exits[0].lon };
 }
 
+/** «Sal por C/ Tal» o «Entra por C/ Tal»; con dos, cualquiera de ellas. */
+export function doorText(entering, one, other) {
+  if (entering) return other ? tr`Entra por ${one} o ${other}` : tr`Entra por ${one}`;
+  return other ? tr`Sal por ${one} o ${other}` : tr`Sal por ${one}`;
+}
+
 /** Para enseñarlas en el mapa cuando no tienen nombre: todas, con `near` en la más cercana y las que casi empatan. null si no hay ninguna mejor que otra. */
 export function exitsToShow(id, to) {
   if (!placed(to)) return null;
@@ -30,21 +36,23 @@ export function exitsToShow(id, to) {
 }
 
 const PIN = '<svg viewBox="0 0 24 32" aria-hidden="true"><path d="M12 1C5.900 1 1 5.900 1 12c0 7.800 11 19 11 19s11-11.200 11-19C23 5.900 18.100 1 12 1z"/><circle cx="12" cy="12" r="4"/></svg>';
-/** Ventana con el mapa de las salidas de la estación y el destino. */
-export async function openExits({ el, btn }, station, to, where, exits) {
+/** Ventana con el mapa de las salidas de la estación y el destino; con `entering`, de las entradas y el origen. */
+export async function openExits({ el, btn }, station, to, where, exits, entering = false) {
+  const title = entering ? tr`Entradas de ${station.name}` : tr`Salidas de ${station.name}`;
+  const spot = entering ? 'start' : 'goal';
   const dialog = el('dialog', 'days access');
-  dialog.setAttribute('aria-label', tr`Salidas de ${station.name}`);
+  dialog.setAttribute('aria-label', title);
   const box = el('div', 'accessMap');
   const by = el('p', 'muted accessBy');
-  by.innerHTML = `${tr`Salidas y mapa:`} <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>`;
+  by.innerHTML = `${entering ? tr`Entradas y mapa:` : tr`Salidas y mapa:`} <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, <a href="https://openfreemap.org">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>`;
   const sign = (cls) => {
     const i = el('i', cls === 'goal' ? 'goalPin' : `exitDot ${cls}`);
     if (cls === 'goal') i.innerHTML = PIN;
     return i;
   };
   const key = (cls, text) => el('li', '', sign(cls), text);
-  dialog.append(el('h2', '', tr`Salidas de ${station.name}`), box, by,
-    el('ul', 'exitKey', key('near', exits.filter((e) => e.near).length > 1 ? tr`Las más cercanas` : tr`La más cercana`), key('', tr`Otras salidas`), key('goal', where)),
+  dialog.append(el('h2', '', title), box, by,
+    el('ul', 'exitKey', key('near', exits.filter((e) => e.near).length > 1 ? tr`Las más cercanas` : tr`La más cercana`), key('', entering ? tr`Otras entradas` : tr`Otras salidas`), key(spot, where)),
     btn(tr`Cerrar`, () => dialog.close()));
   closeOutside(dialog);
   let map = null;
@@ -58,7 +66,7 @@ export async function openExits({ el, btn }, station, to, where, exits) {
     map.touchZoomRotate.disableRotation();
     const bounds = new lib.LngLatBounds();
     const pin = (cls, p) => { new lib.Marker({ element: sign(cls), anchor: cls === 'goal' ? 'bottom' : 'center' }).setLngLat([p.lon, p.lat]).addTo(map); bounds.extend([p.lon, p.lat]); };
-    pin('goal', to);
+    pin(spot, to);
     [...exits].reverse().forEach((e) => pin(e.near ? 'near' : '', e)); // la mejor, por encima
     map.fitBounds(bounds, { padding: 40, maxZoom: 17.5, animate: false });
   } catch { by.textContent = tr`No se ha podido cargar el mapa.`; box.hidden = true; }

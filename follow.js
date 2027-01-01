@@ -4,7 +4,7 @@ import { locationOff } from './ubicacion.js';
 import { metres } from './planner.js';
 import { loadDoors } from './access.js';
 import { walkLink } from './maps.js';
-import { exitFor, exitsToShow, openExits } from './salidas.js';
+import { doorText, exitFor, exitsToShow, openExits } from './salidas.js';
 import { tr } from './i18n.js';
 import { street } from './calles.js';
 
@@ -177,20 +177,23 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const [a, c] = [trip.nodes[j], trip.nodes[j + 1]].map((n) => { const [kind, id] = n.key.split(':'); return { ...n, kind, id }; });
     const way = wayOut(j);
     const exit = way?.named ?? way?.shown[0];
-    if (exit) Object.assign(a, { lat: exit.lat, lon: exit.lon });
+    if (exit) Object.assign(way.entering ? c : a, { lat: exit.lat, lon: exit.lon });
     return walkLink(j && !now ? a : null, c, label(trip.nodes[j + 1]), trip.access, a);
   }
-  /** Por qué salida salir si el tramo a pie que empieza en el punto `j` viene del metro y va a la calle: { named } o { shown, station, goal }. */
+  /** Por qué puerta se sale o se entra si el tramo a pie que empieza en el punto `j` va del metro a la calle o al revés: { named } o { shown }, con { station, place, entering }. */
   function wayOut(j) {
     const [a, c] = [trip.nodes[j], trip.nodes[j + 1]];
-    if (trip.access || a.edge?.mode !== 'walk' || trip.nodes[j - 1]?.edge.mode !== 'metro' || c.key.startsWith('metro:')) return null;
-    const id = a.key.split(':')[1];
-    const named = exitFor(id, c);
-    const shown = named ? null : exitsToShow(id, c);
-    return named || shown ? { named, shown, station: a, goal: c } : null;
+    if (trip.access || a.edge?.mode !== 'walk') return null;
+    const [before, entering] = [trip.nodes[j - 1]?.edge.mode === 'metro', c.key.startsWith('metro:')];
+    if (before === entering) return null;
+    const [station, place] = entering ? [c, a] : [a, c];
+    const id = station.key.split(':')[1];
+    const named = exitFor(id, place);
+    const shown = named ? null : exitsToShow(id, place);
+    return named || shown ? { named, shown, station, place, entering } : null;
   }
-  const exitBtn = ({ shown, station, goal }) => btn(tr`Ver por qué salida salir`, () => openExits({ el, btn }, station, goal, label(goal), shown), 'exitBtn');
-  const exitText = ({ names: [one, other] }) => (other ? tr`Sal por ${one} o ${other}` : tr`Sal por ${one}`);
+  const exitBtn = ({ shown, station, place, entering }) => btn(entering ? tr`Ver por qué entrada entrar` : tr`Ver por qué salida salir`, () => openExits({ el, btn }, station, place, label(place), shown, entering), 'exitBtn');
+  const exitText = ({ named, entering }) => doorText(entering, ...named.names);
   /** A dónde va: el último punto, si es una dirección, se nombra en la lengua elegida. */
   const headed = () => (trip.nodes.at(-1).key.startsWith('place:') ? street(trip.to) : trip.to);
   /** Lo que hay que hacer ahora. */
@@ -236,7 +239,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const card = el('article', `card now${h.alert ? ' alert' : ''}`,
       el('h2', '', h.title),
       el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
-      way ? el('div', 'nowText', way.named ? el('strong', '', exitText(way.named)) : exitBtn(way)) : null,
+      way ? el('div', 'nowText', way.named ? el('strong', '', exitText(way)) : exitBtn(way)) : null,
       nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
       trust(now),
       late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null);
@@ -244,7 +247,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       const e = n.edge;
       const state = j < p.i || (j === p.i && p.f) ? 'done' : j === p.i ? 'here' : '';
       const b = btn('', () => { trip.anchor = { i: j, f: 0, at: Date.now() }; trip.by = 'tap'; save(); draw(); }, '', tr`Estoy en ${label(n)}`);
-      b.append(el('span', '', label(n), n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Destino ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', wayOut(j)?.named ? exitText(wayOut(j).named) : tr`Andando`) : null),
+      b.append(el('span', '', label(n), n.wait && e && e.mode !== 'walk' ? el('small', '', badge(e.mode, e.line), e.dest ? tr` Destino ${e.dest}` : '') : e?.mode === 'walk' ? el('small', '', wayOut(j)?.named ? exitText(wayOut(j)) : tr`Andando`) : null),
         el('time', '', hour(n.wait ? est[j].dep : est[j].arr)));
       const li = el('li', `${state} ${e?.mode ?? ''}${n.wait || !e || e.mode === 'walk' || j === 0 ? ' key' : ''}`, b);
       if (e && e.mode !== 'walk') li.style.setProperty('--ride', getComputedStyle(lineColor(e)).backgroundColor);

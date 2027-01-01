@@ -20,7 +20,7 @@ import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
 import { walkLink } from './maps.js';
-import { exitFor, exitsReady, exitsToShow, openExits } from './salidas.js';
+import { doorText, exitFor, exitsReady, exitsToShow, openExits } from './salidas.js';
 import { tr, lang, locale } from './i18n.js';
 import { changed } from './tiempos.js';
 import { changesAt, preferred, preferredFirst } from './cambios.js';
@@ -775,14 +775,18 @@ function step(l, target0, i, legs, origin, access) {
     const where = /transit link|street/i.test(target) ? tr`la parada` : target;
     const [a, z] = [i ? rideEnd(legs[i - 1], 'to') : origin, i < legs.length - 1 ? rideEnd(legs[i + 1], 'from') : target0];
     // Solo al salir a la calle; con «Metro accesible» manda el ascensor.
-    const out = i && !access && legs[i - 1].mode === 'metro' && legs[i + 1]?.mode !== 'metro';
-    const exit = out ? exitFor(a?.id, z) : null;
-    const unnamed = out && !exit ? exitsToShow(a?.id, z) : null;
+    const [before, after] = [i > 0 && legs[i - 1].mode === 'metro', legs[i + 1]?.mode === 'metro'];
+    const door = !access && before !== after; // de la calle al metro o al revés
+    const [station, place] = after ? [z, a] : [a, z];
+    const exit = door ? exitFor(station?.id, place) : null;
+    const unnamed = door && !exit ? exitsToShow(station?.id, place) : null;
+    const at = exit ?? unnamed?.[0];
+    const [start, goal] = at ? after ? [a, { ...z, lat: at.lat, lon: at.lon }] : [{ ...a, lat: at.lat, lon: at.lon }, z] : [a, z];
     const [one, other] = exit?.names ?? [];
-    return el('li', '',
-      exit ? el('div', 'toward', ...bold(other ? tr`Sal por ${mark(one)} o ${mark(other)}` : tr`Sal por ${mark(one)}`)) : null,
-      unnamed ? el('div', 'toward', btn(tr`Ver por qué salida salir`, () => openExits({ el, btn }, a, z, where, unnamed), 'exitBtn')) : null,
-      tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(exit || unnamed ? { ...a, lat: (exit ?? unnamed[0]).lat, lon: (exit ?? unnamed[0]).lon } : a, z, where, access) : null);
+    const line = exit ? el('div', 'toward', ...bold(doorText(after, mark(one), other && mark(other))))
+      : unnamed ? el('div', 'toward', btn(after ? tr`Ver por qué entrada entrar` : tr`Ver por qué salida salir`, () => openExits({ el, btn }, station, place, after ? nameOf(place) : where, unnamed, after), 'exitBtn')) : null;
+    const walk = [tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(start, goal, where, access) : null];
+    return el('li', '', ...(after ? [...walk, line] : [line, ...walk])); // en el orden en que se hace
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
