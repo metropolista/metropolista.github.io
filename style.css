@@ -307,3 +307,7 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .exitDot.start{width:20px;height:20px;border-radius:50%;background:var(--violet);border-color:#fff;box-shadow:0 0 0 1.5px var(--violet)}
 .goalPin{flex:none;display:block;width:30px;height:40px}.goalPin svg{display:block;width:100%;height:100%}.goalPin path{fill:var(--violet);stroke:#fff;stroke-width:1.5}.goalPin circle{fill:#fff}
 .access .exitKey{min-height:0;display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 2px}.exitKey li{display:flex;align-items:center;gap:8px;border:0;padding:0}.exitKey .exitDot{margin:2px}.exitKey .exitDot.near{width:20px;height:20px}.exitKey .goalPin{width:18px;height:24px}
+/* Origen y destino juntos: la fila de en medio es baja, pero se puede tocar un poco por encima y por debajo de lo que se ve */
+.tripBar{margin:5px 0 3px}.detail .tripBar{margin:10px 0 8px}#trip .field label{margin-bottom:2px}#plans:empty{display:none}
+#swap{position:relative;min-height:0;height:30px;border-radius:8px;line-height:1}#swap::after{content:"";position:absolute;inset:-5px 0 -8px}
+.tripBar select{min-height:40px;margin:-5px 0}

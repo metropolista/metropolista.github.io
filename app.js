@@ -33,7 +33,7 @@ import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lu
 const FAV_KEY = 'favoritas-v1';
 const LINES_KEY = 'lineas-v1';
 const TRIP_KEY = 'viaje-v1';
-const LAST_KEY = 'seccion-v1';
+const LAST_KEY = 'seccion-v1'; // a la que se vuelve al cerrar el plano
 const MODES = ['both', 'metro', 'bus', 'access'];
 const USUALS_KEY = 'habituales-v1';
 const USUAL_KEY = 'habitual-v1'; // cuando se llamaban habituales y solo se podía guardar uno
@@ -1055,8 +1055,8 @@ onPosition(() => {
   const settings = document.querySelector('.prefs[open]');
   if (view === 'home' && orderNow() !== shownOrder && (settings || (!handled && scrollY < 50 && !document.querySelector('dialog[open]')))) redraw();
 });
-// Al abrir la app se vuelve a la última sección usada; un enlace a algo concreto manda.
-if (['', '#/'].includes(location.hash) && ['#/ir', '#/cerca'].includes(load(LAST_KEY, ''))) history.replaceState(null, '', load(LAST_KEY));
+// La app se abre siempre en Trayectos; un enlace a algo concreto manda. Al recargar, `#/` es Paradas y se queda.
+if (!location.hash) history.replaceState(null, '', '#/ir');
 function route() {
   const [, page, kind, id, mode] = location.hash.split('/');
   if (page === 'ir' && kind && id && stops.length) openTrip(kind, id, mode);
@@ -1157,7 +1157,7 @@ async function checkVersion() {
   updateAlone();
 }
 noteVersion.then(checkVersion);
-$('#planBtn').onclick = () => { location.hash = view === 'plan' ? load(LAST_KEY, '#/') : '#/plano'; };
+$('#planBtn').onclick = () => { location.hash = view === 'plan' ? load(LAST_KEY, '#/ir') : '#/plano'; };
 // Al volver la señal se piden los datos en directo sin esperar.
 for (const e of ['online', 'offline']) addEventListener(e, () => refresh());
 
