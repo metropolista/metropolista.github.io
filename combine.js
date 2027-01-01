@@ -346,9 +346,8 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       }
     }
     const legs = [];
-    // `inside`: qué parte es entrar o salir de una estación.
-    const walk = (min, k, ...gates) => { if (min) legs.push({ mode: 'walk', min, inside: gates.reduce((t, [x, i]) => t + inOut(x.r, x.r.stops[i]), 0), toName: k ? k.startsWith('bus') ? tr`la parada ${name(k)}` : tr`la estación ${name(k)}` : to.name }); };
-    walk(p.access, rides[0].r.stops[rides[0].from], [rides[0], rides[0].from]);
+    const walk = (min, k) => { if (min) legs.push({ mode: 'walk', min, toName: k ? k.startsWith('bus') ? tr`la parada ${name(k)}` : tr`la estación ${name(k)}` : to.name }); };
+    walk(p.access, rides[0].r.stops[rides[0].from]);
     let follows = false; // el tren siguiente para en la misma vía
     rides.forEach((x, i) => {
       const dep = boards(x) + (i ? 0 : late ?? 0);
@@ -358,8 +357,8 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
         live: !!x.trip.live || (!i && late != null), late: x.trip.late ?? (i ? 0 : late ?? 0), min: Math.max(1, leaves(x) - boards(x)), stops: x.to - x.from, same: follows, stopId: x.r.net === 'bus' ? a.split(':')[1] : undefined,
       });
       const next = rides[i + 1];
-      if (!next) { walk(walkOut, null, [x, x.to]); return; }
-      walk(x.walkAfter, next.r.stops[next.from], [x, x.to], [next, next.from]);
+      if (!next) { walk(walkOut, null); return; }
+      walk(x.walkAfter, next.r.stops[next.from]);
       follows = !x.walkAfter && x.r.net === 'metro' && sameTrack(x.r, x.to, next.r, next.from) > 0;
     });
     const ride = legs.filter((l) => l.mode !== 'walk');
