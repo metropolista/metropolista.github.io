@@ -5,3 +5,4 @@ El repositorio es público y cada push a `main` se publica.
 - Nada de datos de una persona concreta: paradas o trayectos habituales, direcciones, correos. Los ejemplos, con sitios céntricos.
 - Las copias de textos oficiales no se suben, solo sus huellas (`scripts/tarifas.json`).
 - Todo texto visible va en tres idiomas: en español en el código, con la plantilla tr de `i18n.js`, y su traducción en `idioma-ca.js` (valenciano) e `idioma-en.js`. `python3 scripts/idiomas.py` dice qué falta.
+- El conector (`api/mcp.mjs`) usa módulos de la app: si los cambias, pasa `node scripts/conector.mjs` antes de publicar.

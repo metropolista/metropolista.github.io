@@ -240,7 +240,7 @@ const run = {
       ...(rows.length ? rows : ['No quedan salidas.']),
       `Última del día: ${[...last].slice(0, 12).map(([k, t]) => `${k}, ${t}`).join('; ') || 'sin servicio'}.`,
       live ? 'Lo que no dice "en directo" es horario previsto.' : `Es el horario previsto, sin retrasos.${stop.kind === 'bus' && date === now.date ? ' Los minutos en directo del bus se ven al abrir el enlace.' : ''}`,
-      ...(stop.kind === 'metro' && nightNote(date) ? [nightNote(date)] : []),
+      ...(stop.kind === 'metro' ? next.map((d) => nightNote(date, d.at)).filter(Boolean).slice(0, 1) : []),
       `Ver en Metropolista: ${APP}#/parada/${stop.kind}/${stop.id}`,
     ].join('\n');
   },
@@ -287,7 +287,7 @@ const run = {
       `De ${label(from)} a ${label(to)}, ${longDay(date)}${arriveBy != null ? `, llegando antes de las ${hhmm(arriveBy)}` : ''}. En València son las ${hhmm(now.minute)}.`,
       ...(text.length ? text : [`No se han encontrado viajes${medio === 'metro_y_bus' ? '' : `. Prueba con medio metro_y_bus`}.`]),
       ...(onFoot <= 20 ? [`Andando son unos ${onFoot} min.`] : []),
-      ...(medio !== 'bus' && (nightNote(date) || nightNote(base)) ? [nightNote(date) || nightNote(base)] : []),
+      ...(medio !== 'bus' ? plans.map((p) => nightNote(base, minute + rides(p)[0].dep)).filter(Boolean).slice(0, 1) : []),
       `Ver en Metropolista: ${link}`,
       ...(!today || leave || arrive ? ['El enlace abre el mismo trayecto, pero calculado para salir en ese momento.'] : []),
     ].join('\n');
