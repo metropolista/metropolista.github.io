@@ -311,3 +311,5 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .tripBar{margin:5px 0 3px}.detail .tripBar{margin:10px 0 8px}#trip .field label{margin-bottom:2px}#plans:empty{display:none}
 #swap{position:relative;min-height:0;height:30px;border-radius:8px;line-height:1}#swap::after{content:"";position:absolute;inset:-5px 0 -8px}
 .tripBar select{min-height:40px;margin:-5px 0}
+.prefs .tell{flex:none}.feedback>*{flex:none}.feedback{overflow-y:auto}.feedback p{margin:0}.feedback p:empty{display:none}
+textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--field);border:1px solid var(--fieldline);border-radius:10px;padding:12px;resize:vertical}

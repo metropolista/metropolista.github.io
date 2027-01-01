@@ -4,6 +4,7 @@ import { shown } from './access.js';
 import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
 import { changed } from './tiempos.js';
+import { openFeedback } from './comentarios.js';
 import { openTimes } from './tiempos-ventana.js';
 import { tr, lang } from './i18n.js';
 
@@ -139,6 +140,16 @@ function helpButtons(close) {
   return [head, row];
 }
 
+/** Arriba del todo, para que se vea sin buscarlo. */
+function feedbackButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'main tell';
+  b.textContent = tr`Reportar un error o enviar comentarios`;
+  b.onclick = openFeedback;
+  return b;
+}
+
 export function openSettings({ update, trips }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'days prefs';
@@ -154,7 +165,7 @@ export function openSettings({ update, trips }) {
     if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
   };
   paint();
-  dialog.append(...helpButtons(() => dialog.close()), placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
+  dialog.append(feedbackButton(), ...helpButtons(() => dialog.close()), placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
