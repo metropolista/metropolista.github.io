@@ -382,7 +382,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     }
     const keep = document.activeElement?.closest('#follow .path') ? [...box.querySelectorAll('.path button')].indexOf(document.activeElement) : -1;
     box.replaceChildren(
-      el('div', 'top', el('div', '', el('h1', '', tr`Hacia ${headed()}`), missed ? null : el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end)),
+      el('div', 'top', el('div', '', el('h1', 'clamp', tr`Hacia ${headed()}`), missed ? null : el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end, 'main finish')),
       card, list,
       el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`));
     if (keep >= 0) box.querySelectorAll('.path button')[keep]?.focus({ preventScroll: true });
