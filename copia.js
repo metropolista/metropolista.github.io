@@ -29,6 +29,7 @@ const PLAIN = { // estos se guardan tal cual, sin JSON
   tema: oneOf('light', 'dark', 'auto'),
   'orden-paradas': oneOf('cerca', 'mio'),
   accesibilidad: oneOf('si', 'no'),
+  bicis: oneOf('si', 'no'),
   mapas: oneOf('google', 'apple', 'otra'), // si en el otro móvil no se puede elegir, allí se usa la de siempre
   ubicacion: oneOf('no'), // el «Sí» depende del permiso de cada móvil
 };

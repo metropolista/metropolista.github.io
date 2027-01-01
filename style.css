@@ -1,5 +1,5 @@
-:root{color-scheme:dark;--bg:#0c0916;--card:#241c3c;--ink:#fbf9ff;--muted:#c9c0dc;--line:#4a3c70;--sep:#3d3160;--fill:#352a58;--edge:#5b4a8a;--field:#17112a;--fieldline:#6a58a0;--bar:#1b1430;--cardline:transparent;--lift:0 0 0 1px #ffffff14,0 6px 18px #0009;--barlift:0 -6px 18px #000a;--accent:#ff6ad5;--onaccent:#2a0a24;--violet:#b98af5;--btn:#8b45d6;--onbtn:#fff;--more:#b98af5}
-:root[data-theme=light]{color-scheme:light;--bg:#f3eef9;--card:#fff;--ink:#1b1140;--muted:#665c7e;--line:#e3daf0;--sep:#e6def2;--fill:#efe8fa;--edge:#d3c6ea;--field:#fff;--fieldline:#bfb0dc;--bar:#fff;--cardline:transparent;--lift:0 0 0 1px #1b114012,0 4px 14px #1b114022;--barlift:0 -4px 14px #1b11401f;--accent:#b5179e;--onaccent:#fff;--violet:#6a35d0;--btn:#b5179e;--onbtn:#fff;--more:#b5179e}
+:root{color-scheme:dark;--bg:#0c0916;--card:#241c3c;--ink:#fbf9ff;--muted:#c9c0dc;--line:#4a3c70;--sep:#3d3160;--fill:#352a58;--edge:#5b4a8a;--field:#17112a;--fieldline:#6a58a0;--bar:#1b1430;--cardline:transparent;--lift:0 0 0 1px #ffffff14,0 6px 18px #0009;--barlift:0 -6px 18px #000a;--accent:#ff6ad5;--onaccent:#2a0a24;--violet:#b98af5;--btn:#8b45d6;--onbtn:#fff;--more:#b98af5;--bike:#5fd6a4}
+:root[data-theme=light]{color-scheme:light;--bg:#f3eef9;--card:#fff;--ink:#1b1140;--muted:#665c7e;--line:#e3daf0;--sep:#e6def2;--fill:#efe8fa;--edge:#d3c6ea;--field:#fff;--fieldline:#bfb0dc;--bar:#fff;--cardline:transparent;--lift:0 0 0 1px #1b114012,0 4px 14px #1b114022;--barlift:0 -4px 14px #1b11401f;--accent:#b5179e;--onaccent:#fff;--violet:#6a35d0;--btn:#b5179e;--onbtn:#fff;--more:#b5179e;--bike:#0b7a50}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header,main{max-width:640px;margin:auto;padding:12px 16px}
@@ -111,6 +111,10 @@ nav a{flex:auto;padding:12px 6px}
 .pin.best .ico{color:var(--onaccent)}
 #nearStops{list-style:none;margin:8px 0 0;padding:0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}#nearStops:empty{display:none}
 #nearStops li+li{border-top:1px solid var(--line)}
+#bikes h2{margin:18px 2px 0}#bikeStatus{margin:6px 2px 0}
+#bikeList{list-style:none;margin:8px 0 0;padding:0 14px;background:var(--card);border-radius:14px;box-shadow:var(--lift)}#bikeList:empty{display:none}
+#bikeList li{background:none}#bikeList li+li{border-top:1px solid var(--line)}#bikeList .on strong{color:var(--bike)}
+.ico.bike{color:var(--bike)}.pin.bike{border-color:var(--bike);border-radius:7px}.pin .ico.bike svg{width:22px}.pin.none{opacity:.75}
 .nearRow{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center;width:100%;border:0;border-radius:0;padding:11px 0;text-align:left}
 .meta{display:flex;gap:10px;align-items:center;margin-top:2px}
 .tagBest{font-size:.75rem;font-weight:700;color:var(--accent)}

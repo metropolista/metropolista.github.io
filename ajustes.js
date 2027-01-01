@@ -4,6 +4,7 @@ import { shown } from './access.js';
 import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
 import { mapApp, mapApps } from './maps.js';
+import { showBikes } from './bicis.js';
 import { changed } from './tiempos.js';
 import { openFeedback } from './comentarios.js';
 import { openTimes } from './tiempos-ventana.js';
@@ -58,6 +59,13 @@ const options = () => [
     values: [['si', tr`Sí`], ['no', tr`No`]],
     current: shown() ? 'si' : 'no',
     pick: (value) => { save('accesibilidad', value); dispatchEvent(new Event('hashchange')); }, // vuelve a pintar lo que se ve
+  },
+  {
+    title: tr`Bicis de Valenbisi`,
+    values: [['si', tr`Sí`], ['no', tr`No`]],
+    current: showBikes() ? 'si' : 'no',
+    note: tr`Bicis y huecos libres en «Cerca de mí».`,
+    pick: (value) => { save('bicis', value); dispatchEvent(new Event('hashchange')); },
   },
 ];
 

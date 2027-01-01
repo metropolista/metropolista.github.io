@@ -6,6 +6,8 @@ import { whereAmI } from './places.js';
 import { locate as checkLocation, useLocation } from './ubicacion.js';
 import { tr, lang } from './i18n.js';
 import { nameOf } from './calles.js';
+import { bikesNear, showBikes } from './bicis.js';
+import { walkLink } from './maps.js';
 
 const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 } }; // metros y paradas de cada red
 const TILES = 'https://tiles.openfreemap.org';
@@ -13,6 +15,7 @@ const TILES = 'https://tiles.openfreemap.org';
 const ICONS = {
   metro: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 18l-3 5M16 18l3 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M8 1h8a5 5 0 0 1 5 5v9a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V6a5 5 0 0 1 5-5zM7.5 5.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1zM8 14a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2zM16 14a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2z"/></svg>',
   bus: '<svg viewBox="0 0 30 22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M4 2h20.5a3 3 0 0 1 2.9 2.3L29 11v5.500a1.500 1.500 0 0 1-1.500 1.500h-2a3.800 3.800 0 0 0-7.500 0H12a3.800 3.800 0 0 0-7.500 0h-2A1.500 1.500 0 0 1 1 16.500V5a3 3 0 0 1 3-3zM4.500 5.500v5h5v-5zM12 5.500v5h5v-5zM19.500 5.500v5h6.300l-1.200-5z"/><circle cx="8.200" cy="18.500" r="2.600" fill="currentColor"/><circle cx="21.800" cy="18.500" r="2.600" fill="currentColor"/></svg>',
+  bike: '<svg viewBox="0 0 30 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="15" r="5"/><circle cx="23" cy="15" r="5"/><path d="M7 15l4.500-8.500h8L23 15M11.500 6.500L15 15l4.500-8.500M7 15h8M9.500 4h4M19.500 6.500L18.500 3H22"/></g></svg>',
 };
 const icon = (kind, cls) => { const i = document.createElement('i'); i.className = `${cls} ${kind}`; i.innerHTML = ICONS[kind]; return i; };
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -75,6 +78,8 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
   let map = null;
   let maplibre = null;
   let markers = [];
+  let bikeMarkers = [];
+  let bikes = []; // estaciones de Valenbisi; solo sin destino, porque los viajes no las usan
   let rows = []; // { s, walk, plan }
   let run = 0;
   let open = null; // parada cuya ruta se está viendo
@@ -102,6 +107,37 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     }
   }
 
+  async function loadBikes(id, fit) {
+    const wanted = () => id === run && !goal && rows.length && showBikes();
+    if (!wanted()) { bikes = []; $('#bikes').hidden = true; placeBikes(); return; }
+    let problem = false;
+    let next = [];
+    try { next = await bikesNear(from); } catch { problem = true; }
+    if (!wanted()) return;
+    bikes = next;
+    $('#bikes').hidden = false;
+    $('#bikeStatus').textContent = problem ? tr`Ahora mismo no se sabe cuántas bicis hay.` : bikes.length ? tr`Bicis y huecos a las ${bikes[0].updated.slice(11, 16)}.` : tr`No hay estaciones de Valenbisi cerca.`;
+    $('#bikeList').replaceChildren(...bikes.map((b) => {
+      const li = el('li', 'nearRow', icon('bike', 'ico'), el('div', 'dest', el('strong', '', b.name), el('div', 'muted', `${count(b)} · ${b.free === 1 ? tr`1 hueco` : tr`${b.free} huecos`}`), el('div', 'meta', walkMark(b.walk), walkLink(from, b, b.name))));
+      li.dataset.id = b.id;
+      return li;
+    }));
+    if (fit && map && bikes.length) frame();
+    placeBikes();
+  }
+  const count = (b) => (b.bikes === 1 ? tr`1 bici` : tr`${b.bikes} bicis`);
+  function placeBikes() {
+    bikeMarkers.forEach((m) => m.remove());
+    bikeMarkers = !map ? [] : bikes.map((b) => {
+      const pin = btn('', () => {
+        document.querySelectorAll('#bikeList li').forEach((li) => li.classList.toggle('on', li.dataset.id === String(b.id)));
+        $('#bikeList .on')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }, `pin bike${b.bikes ? '' : ' none'}`, tr`Valenbisi ${b.name}, ${count(b)}`);
+      pin.append(icon('bike', 'ico'), count(b));
+      return new maplibre.Marker({ element: pin, anchor: 'top' }).setLngLat([b.lon, b.lat]).addTo(map);
+    });
+  }
+
   async function drawMap(fit) {
     const box = $('#map');
     try {
@@ -123,6 +159,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     map.resize();
     if (fit) frame();
     placeMarkers();
+    placeBikes();
   }
   const bestRow = () => goal && rows.find((r) => r.plan);
   function placeMarkers() {
@@ -158,6 +195,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     const bounds = new maplibre.LngLatBounds([from.lon, from.lat], [from.lon, from.lat]);
     // Encuadra lo más cercano; el resto se ve al alejar.
     [...rows].sort((a, b) => a.walk - b.walk).filter((r, i) => i < 7 || r.plan).forEach((r) => bounds.extend([r.s.lon, r.s.lat]));
+    bikes.slice(0, 2).forEach((b) => bounds.extend([b.lon, b.lat]));
     map.fitBounds(bounds, { padding: best ? { top: 54, bottom: 26, left: 72, right: 72 } : { top: 54, bottom: 26, left: 40, right: 40 }, maxZoom: 16.5, animate: false });
   }
 
@@ -192,6 +230,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     if (!next.length) {
       rows = [];
       drawList();
+      loadBikes(id);
       status.textContent = tr`No hay paradas de metro ni de la EMT cerca. Prueba con una dirección de València.`;
       $('#hereField').hidden = false;
       $('#map').hidden = $('#mapBy').hidden = true;
@@ -199,6 +238,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     }
     $('#map').hidden = $('#mapBy').hidden = false;
     if (goal) {
+      loadBikes(id);
       if (fit) { status.textContent = tr`Calculando la mejor opción…`; rows = next; $('#nearStops').replaceChildren(); drawMap(true); }
       try {
         const plans = await planByStop(from, goal, stops, next.map((r) => [key(r.s), r.walk]));
@@ -215,6 +255,7 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     rows = next;
     drawList();
     drawMap(fit);
+    loadBikes(id, fit);
   }
 
   return {
