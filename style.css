@@ -167,6 +167,13 @@ nav{z-index:3}
 .usualLine{display:flex;gap:4px 8px;align-items:center;min-height:36px;margin-top:6px}.usualLine strong{font-size:1.1rem}
 .notice{display:flex;gap:8px;align-items:flex-start;width:100%;margin-top:8px;padding:8px 10px;border:0;border-radius:8px;text-align:left;font-size:.875rem;line-height:1.35;background:color-mix(in srgb,#f0a020 20%,transparent)}
 .notice svg{flex:none;width:18px;height:18px;margin-top:1px;fill:none;stroke:#f0a020;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}[data-theme=light] .notice svg{stroke:#9a5b00}
+.usualCard>.notices{grid-row:2;grid-column:1/-1}.usualCard>.notices:empty{display:none}.usualCard>.notices .notice:first-child{margin-top:0}
+.notice{overflow-wrap:anywhere}.notice>span{min-width:0}.moreNotices{margin-top:6px;padding:0 8px;border:0;background:none;color:var(--more);font-size:.875rem;font-weight:600}
+.rowWarn svg{display:block;width:20px;height:20px;fill:none;stroke:#f0a020;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}[data-theme=light] .rowWarn svg{stroke:#9a5b00}
+#dayNote{margin-top:12px}button.dayNote{display:flex;gap:10px;align-items:center;width:100%;padding:10px 12px;border:0;border-radius:12px;background:var(--card);box-shadow:var(--lift);text-align:left;font-size:.875rem;line-height:1.35}
+.dayNote>span{flex:1;min-width:0;overflow-wrap:anywhere}.dayNote strong{display:block;font-size:.9375rem}.dayNote svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--violet);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.dayNote::after{content:"";flex:none;width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg)}
+button.dayNote.strike{background:color-mix(in srgb,#f0a020 20%,var(--card))}.dayNote.strike svg{stroke:#f0a020}[data-theme=light] .dayNote.strike svg{stroke:#9a5b00}
+.special h2,.special p{margin:0}.special li{padding:12px 0;border-top:1px solid var(--sep);overflow-wrap:anywhere}.special h3{margin:0;font-size:1rem}.special h3::first-letter{text-transform:uppercase}.dayItem{margin-top:6px;font-size:.9375rem}.dayItem .muted{font-size:.875rem}.special a{display:inline-block;padding:6px 0;color:var(--more);font-size:.875rem}.special .strike h3{color:var(--late)}
 .noticeText{margin:0}a.btn{display:grid;place-items:center;text-align:center;text-decoration:none}a.main{background:var(--btn);color:var(--onbtn);border-color:var(--btn);font-weight:600}
 .pin.metro.best{background:#7c3fd0;border-color:#7c3fd0;color:#fff}.pin.metro.best .ico{color:#fff}
 .slot{cursor:pointer;-webkit-tap-highlight-color:color-mix(in srgb,var(--violet) 25%,transparent)}
@@ -300,7 +307,7 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .way:empty{display:none}.way{list-style:none;margin:8px 0;padding:0;display:grid;gap:6px}.way li{display:flex;align-items:center;gap:10px}.way .badge{flex:none}.way span:last-child{min-width:0}:is(.way,.chain) strong{color:var(--ink)}
 #tripStatus:empty{display:none}
 /* El billete va aparte del resto de la tarjeta, que abre el trayecto */
-.usualCard>.pass{grid-row:2;grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:8px;margin:-6px 0 -10px;padding:0 8px 0 0;border:0;background:none;color:var(--more);font-size:.875rem;font-weight:600;text-align:left}.pass::after{content:"";width:6px;height:6px;border:solid;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.usualCard>.pass{grid-row:3;grid-column:1/-1;justify-self:start;display:flex;align-items:center;gap:8px;margin:-6px 0 -10px;padding:0 8px 0 0;border:0;background:none;color:var(--more);font-size:.875rem;font-weight:600;text-align:left}.pass::after{content:"";width:6px;height:6px;border:solid;border-width:2px 2px 0 0;transform:rotate(45deg)}
 .toward{margin:4px 0 2px}
 .exitBtn{min-height:44px;margin:-6px 0;padding:0;border:0;background:none;box-shadow:none;color:var(--more);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .exitDot{flex:none;display:block;box-sizing:border-box;width:16px;height:16px;border-radius:4px;background:var(--card);border:3px solid var(--muted)}.exitDot.near{width:24px;height:24px;border-radius:6px;background:var(--accent);border-color:#fff;box-shadow:0 0 0 2px var(--accent)}

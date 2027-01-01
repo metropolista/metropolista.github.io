@@ -70,8 +70,16 @@ export async function tripsOf(kind, date) {
   try { return await find(); } catch { return find(true); } // el fichero de ese día puede haber cambiado de nombre
 }
 
-/** En Nochevieja la web oficial cambia el servicio nocturno del metro y el GTFS no lo recoge. */
-export const nightNote = (date) => (/-(12-31|01-01|01-02)$/.test(date) ? tr`Nochevieja: el servicio nocturno puede variar. Confírmalo en Metrovalencia.` : '');
+/**
+ * En Nochevieja y la noche siguiente la web oficial cambia el servicio nocturno del metro y el GTFS no lo recoge.
+ * Solo se dice si la hora que se mira cae en una de esas noches, de las 22:00 a las 6:00. `at`: minutos desde las 00:00 de `date`.
+ */
+export function nightNote(date, at) {
+  const day = addDays(date, Math.floor((at - 360) / 1440)); // hasta las 6:00 sigue siendo la noche anterior
+  if ((((at - 360) % 1440) + 1440) % 1440 < 960) return '';
+  return day.endsWith('-12-31') ? tr`Nochevieja: el servicio nocturno puede variar. Confírmalo en Metrovalencia.`
+    : day.endsWith('-01-01') ? tr`Esta noche el servicio nocturno puede variar. Confírmalo en Metrovalencia.` : '';
+}
 
 /**
  * Salidas de un solo día de servicio: desde la primera de la mañana hasta la última de la noche, aunque pase de las doce.

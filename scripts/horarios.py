@@ -7,6 +7,7 @@ actualiza el otro y termina con error: DOWN si solo es que no responde (contrast
 import collections, csv, datetime, hashlib, http.client, io, json, pathlib, shutil, sys, time, urllib.request, zipfile
 
 from contraste import DOWN
+from especiales import special
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c6367ecf351/resource/c81b69e6-c082-44dc-acc6-66fc417b4e66/download/google_transit.zip'
@@ -107,6 +108,7 @@ def convert(net, data, min_stops):
     dump(out / 'paradas.json', [[i, name[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
                                  round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([zone[i]] if net == 'metro' else [])] for i, s in sorted(by_service.items())])
     journeys(out, kinds, calls, trips, line, name, net)
+    special(out)
     print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
     if max(days) < today + datetime.timedelta(4):
         raise ValueError(f'el horario publicado acaba el {max(days)}')

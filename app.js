@@ -9,13 +9,13 @@ import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './pla
 import { createNear } from './near.js';
 import { addVoice } from './voz.js';
 import { buildNodes, createFollow } from './follow.js';
-import { alertsFor, when as alertWhen } from './alerts.js';
+import { alertsFor, alertsForPlan, specialDays, when as alertWhen } from './alerts.js';
 import { checkTrips, createAccess } from './access.js';
 import { openOrder } from './order.js';
 import { openVia } from './transbordo.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
-import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayName, hhmm } from './timetable.js';
+import { inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayDiff, dayName, hhmm } from './timetable.js';
 import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
@@ -163,20 +163,73 @@ const accessCard = createAccess({ el, btn, warn: WARN });
 /** Una línea por aviso que afecte a la parada; nada si no hay. */
 function notices(s) {
   const box = el('div', 'notices');
-  alertsFor(s).then((list) => box.append(...list.map((a) => {
-    const b = btn('', () => openNotice(a, s), 'notice');
-    b.innerHTML = WARN;
-    b.append(el('span', '', el('strong', '', a.here ? tr`Aviso sobre esta parada` : alertWhen(a) || tr`Aviso`), ` · ${a.title}`));
-    return b;
-  })), () => {}); // sin respuesta no se dice nada: los horarios siguen valiendo
+  alertsFor(s).then((list) => box.append(...list.map((a) => notice(a, a.here ? tr`Aviso sobre esta parada` : alertWhen(a) || tr`Aviso`))), () => {}); // sin respuesta no se dice nada: los horarios siguen valiendo
   return box;
 }
-function openNotice(a, s) {
+function notice(a, label) {
+  const b = btn('', () => openNotice(a), 'notice');
+  b.innerHTML = WARN;
+  b.append(el('span', '', el('strong', '', label), ` · ${a.title}`));
+  return b;
+}
+const SHOWN = 2; // avisos que caben en una tarjeta; el resto, al tocar
+/** Avisos que tocan a un viaje, en `box`. Devuelve cuántos hay; sin respuesta no se dice nada. */
+async function planNotices(box, p, at, later) {
+  const list = await alertsForPlan(p, at, later).catch(() => []);
+  const label = (a) => (a.here ? tr`Aviso sobre tu parada` : a.lines.length > 1 ? tr`Aviso en las líneas ${new Intl.ListFormat(locale).format(a.lines)}` : tr`Aviso en la línea ${a.lines[0]}`);
+  const all = list.map((a) => notice(a, label(a)));
+  const rest = all.splice(list.length > SHOWN + 1 ? SHOWN : SHOWN + 1);
+  const more = rest.length ? btn(tr`Ver ${rest.length} avisos más`, () => more.replaceWith(...rest), 'moreNotices') : null;
+  box.replaceChildren(...[...all, more].filter(Boolean));
+  return list.length;
+}
+/* Días en que cambia el servicio: una línea en Trayectos con el más cercano y, al tocarla, todos los de las próximas dos semanas */
+const SOON = 3; // días de antelación con los que se avisa; la lista llega más lejos
+const dayTitle = ({ date, name }) => {
+  const left = dayDiff(date, valenciaNow().date);
+  const full = dayName(date, { weekday: 'long', day: 'numeric' }).replace(',', '');
+  const near = left === 0 ? tr`Hoy` : left === 1 ? tr`Mañana` : '';
+  const text = [near || full, name || (near && full)].filter(Boolean).join(', ');
+  return text[0].toUpperCase() + text.slice(1);
+};
+let dayRun = 0;
+/** `date`: el día elegido para viajar; sin él, lo que viene. Con un trayecto abierto para ahora solo importa si hoy el horario puede no cumplirse. */
+async function renderDays(date) {
+  const run = ++dayRun;
+  const box = $('#dayNote');
+  const days = await specialDays().catch(() => []);
+  if (run !== dayRun) return;
+  const today = valenciaNow().date;
+  const d = date ? days.find((x) => x.date === date) : detail ? days.find((x) => x.date === today && x.items.some((i) => i.unsure)) : days.find((x) => dayDiff(x.date, today) <= SOON);
+  box.hidden = !d;
+  if (!d) { box.replaceChildren(); return; }
+  const b = btn('', () => openDays(days), `dayNote${d.strike ? ' strike' : ''}`);
+  b.innerHTML = d.strike ? WARN : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 2.800v4M16 2.800v4"/></svg>';
+  b.append(el('span', '', el('strong', '', dayTitle(d)), el('span', '', d.items.map((i) => i.text).join(' · '))));
+  box.replaceChildren(b);
+}
+function openDays(days) {
+  const dialog = el('dialog', 'days special');
+  dialog.setAttribute('aria-label', tr`Días con cambios`);
+  const item = (i) => {
+    const link = i.url ? el('a', '', i.kind === 'bus' ? tr`Ver en la web de la EMT` : tr`Ver en la web de Metrovalencia`) : null;
+    if (link) Object.assign(link, { href: i.url, target: '_blank', rel: 'noopener' });
+    return el('div', 'dayItem', el('div', '', i.text), i.title ? el('div', 'muted', i.when ? `${i.title} · ${i.when}` : i.title) : null,
+      i.unsure ? el('div', 'muted', tr`El horario de la app puede no cumplirse.`) : null, link);
+  };
+  dialog.append(el('h2', '', tr`Días con cambios`), el('ul', '', ...days.map((d) => el('li', d.strike ? 'strike' : '', el('h3', '', dayTitle(d)), ...d.items.map(item)))),
+    el('p', 'muted', tr`Próximas dos semanas. Los horarios de festivo y de noche ya están en la app.`), btn(tr`Cerrar`, () => dialog.close()));
+  closeOutside(dialog);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+function openNotice(a) {
   const dialog = el('dialog', 'days');
   dialog.setAttribute('aria-label', tr`Aviso`);
-  const link = a.url ? el('a', 'btn main', s.kind === 'bus' ? tr`Ver el recorrido en la web de la EMT` : tr`Ver en la web de Metrovalencia`) : null;
+  const link = a.url ? el('a', 'btn main', a.kind === 'bus' ? tr`Ver el recorrido en la web de la EMT` : tr`Ver en la web de Metrovalencia`) : null;
   if (link) Object.assign(link, { href: a.url, target: '_blank', rel: 'noopener' });
-  dialog.append(...[el('h2', '', a.title), el('div', 'chain', ...a.lines.map((l) => badge(s.kind, l))),
+  dialog.append(...[el('h2', '', a.title), el('div', 'chain', ...a.lines.map((l) => badge(a.kind, l))),
     alertWhen(a) ? el('strong', '', alertWhen(a)) : null, a.detail ? el('p', 'noticeText', a.detail) : null, link, btn(tr`Cerrar`, () => dialog.close())].filter(Boolean));
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
@@ -292,15 +345,26 @@ function usualRow(r, run) {
     if (!p) { lines.replaceChildren(); time.className = 'usualTime muted'; time.textContent = tr`Sin viajes`; return; }
     const rides = p.legs.filter((l) => l.mode !== 'walk');
     lines.replaceChildren(...rides.map((l) => badge(l.mode, l.line)));
+    const warned = alertsForPlan(p).then((list) => {
+      if (!list.length) return;
+      const mark = el('span', 'rowWarn');
+      mark.innerHTML = WARN;
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', tr`Con avisos`);
+      lines.prepend(mark);
+    }, () => {});
     time.className = 'usualTime';
     const { walk, m, time: at } = exit(p);
     const [main, under] = lead(m, at);
     time.replaceChildren(el('strong', '', main), el('span', 'muted', walk ? tr`Sal ${under}` : tr`Sale ${under}`));
+    await atMost(warned);
   };
   const item = el('div', 'usualItem');
   item.append(row, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r));
   return { node: item, fill };
 }
+/** Los avisos ya pedidos se ponen a la vez que las horas, para que la tarjeta no dé saltos; si tardan, aparecen después. */
+const atMost = (p) => Promise.race([p, new Promise((ok) => { setTimeout(ok, 1500); })]);
 const wayOfTrip = (r) => [trip.mode, r.u.via, ...endsOf(r).map(key)].join(' ');
 /** Pinta una lista de favoritos. Mientras llegan las horas nuevas se dejan las anteriores del mismo trayecto. */
 async function renderList(box, list, make, run) {
@@ -373,6 +437,7 @@ function usualCard(r, run) {
   const way = el('ol', 'way');
   const pass = btn('', () => { location.hash = `#/tarjetas/${pass.dataset.zone}`; }, 'pass');
   pass.hidden = true;
+  const warnings = el('div', 'notices');
   const open = btn('', () => openUsual(r), 'usualOpen', tr`Ver el trayecto de ${nameOf(from)} a ${nameOf(to)}`);
   open.append(el('h3', '', tr`A ${nameOf(to)}`), el('div', 'muted', tr`Desde ${nameOf(from)}`), line, way, then);
   const fill = async () => {
@@ -383,6 +448,7 @@ function usualCard(r, run) {
     const [main, under] = leaving(p);
     line.replaceChildren(el('strong', '', main, el('small', '', under ? tr`${under.textContent} · llegas ${clock(p.arrive)}` : tr`Llegas ${clock(p.arrive)}`)));
     way.replaceChildren(...waySteps(p));
+    const warned = planNotices(warnings, p);
     zonesReady.then(() => {
       const text = ticketText(p);
       pass.hidden = !text;
@@ -396,9 +462,10 @@ function usualCard(r, run) {
     if (run !== usualRun) return;
     const next = later.map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
     const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
+    await atMost(warned);
     if (next.length) then.textContent = mine.has(p) ? (next.some((x) => x.walk) ? tr`Después, por ${stationName(r.u.via)}, sal a las ${times}` : tr`Después, por ${stationName(r.u.via)}, sale a las ${times}`) : next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
   };
-  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), pass), fill };
+  return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), warnings, pass), fill };
 }
 async function renderUsual() {
   $('#usualHead').hidden = !usuals.length;
@@ -861,7 +928,7 @@ function ticketText(p) {
   if (!uses('metro')) return tr`Billete EMT o SUMA`;
   return uses('bus') ? tr`Billete SUMA de zona ${zoneName(zone)}` : tr`Billete de zona ${zoneName(zone)}`;
 }
-function planCard(p, target = trip.to, origin = trip.from) {
+function planCard(p, target = trip.to, origin = trip.from, at = undefined) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
   const first = rides[0];
   const chain = el('div', 'chain');
@@ -874,9 +941,11 @@ function planCard(p, target = trip.to, origin = trip.from) {
   if (last.mode === 'walk') chain.lastChild.before('→', onFootMark(last.min));
   const zone = zones && zoneOf(p, zones);
   if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
+  const warnings = el('div', 'notices');
+  planNotices(warnings, p, at, later);
   return el('article', 'card',
     el('div', 'top', el('h2', 'leaves', ...leaving(p)), el('div', 'when', later ? tr`Llegas ${hhmm(p.base + p.arrive)}` : p.confirmed ? tr`Llegas ~${clock(p.arrive)}` : tr`~${p.arrive} min o más`)),
-    chain, el('ol', 'steps', ...p.legs.map((l, i) => step(l, target, i, p.legs, origin, p.access))),
+    chain, warnings, el('ol', 'steps', ...p.legs.map((l, i) => step(l, target, i, p.legs, origin, p.access))),
     !later && p.confirmed && rides.every((l) => l.time) ? btn(tr`Iniciar trayecto`, (e) => startTrip(e.target, p, origin, target), 'go') : null);
 }
 async function startTrip(b, p, from, to) {
@@ -935,10 +1004,10 @@ function soonPlans(from, to, mode) {
   });
 }
 /** Con «Metro accesible», cada viaje dice si hay plataforma y si algún ascensor está averiado. */
-async function drawPlans(plans, to, from, overTitle) {
+async function drawPlans(plans, to, from, overTitle, at) {
   const mine = preferred(plans, viaOf(from, to));
   const draw = (list, card) => $('#plans').replaceChildren(...list.flatMap((p, i) => [...(p.over && !list[i - 1]?.over ? [el('h2', 'over', overTitle)] : !p.over && mine.has(list[i - 1]) && !mine.has(p) ? [el('h2', 'over', tr`Otras opciones`)] : []), card(p)]));
-  const plain = (p) => planCard(p, to, from);
+  const plain = (p) => planCard(p, to, from, at && { date: at, minute: p.base });
   if (trip.mode !== 'access' || !plans.length) { draw(plans, plain); return ''; }
   const run = planRun;
   const got = await checkTrips(plans).catch(() => null);
@@ -959,6 +1028,7 @@ async function drawPlans(plans, to, from, overTitle) {
 }
 async function calculate() {
   usualToggle();
+  renderDays(chosenTime()?.date);
   const run = ++planRun;
   const status = $('#tripStatus');
   if (!trip.from || !trip.to) { status.textContent = trip.from || trip.to || !usuals.length ? tr`Elige origen y destino de la lista.` : ''; return; }
@@ -979,9 +1049,9 @@ async function calculate() {
     let problem = other.date < now.date || (other.date === now.date && other.minute < now.minute) ? tr`Esa hora ya ha pasado.` : '';
     if (!problem) try { found = hasPlace ? await planLater(from, to, other, mode) : []; } catch (e) { problem = e.message === 'Día sin horario' ? tr`Todavía no hay horario publicado para ese día.` : tr`No se han podido calcular los viajes.`; }
     if (run !== planRun) return;
-    const about = await drawPlans(found, to, from, tr`Llegan después de las ${at}`);
+    const about = await drawPlans(found, to, from, tr`Llegan después de las ${at}`, other.arrive && other.minute < 240 ? addDays(other.date, -1) : other.date);
     if (run !== planRun) return;
-    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date), about].filter(Boolean).join(' ');
+    status.textContent = [problem || (found.length ? tr`${what}, según el horario previsto.` : tr`${what} no se han encontrado viajes.`), !problem && mode !== 'bus' && nightNote(other.date, other.minute), about].filter(Boolean).join(' ');
     return;
   }
   await exitsReady;
@@ -1000,7 +1070,7 @@ async function calculate() {
   const onFoot = hasPlace ? walkMinutes(metres(from, to)) : Infinity;
   status.textContent = [
     plans.length ? (offline() ? tr`Sin conexión, horario previsto.` : tr`Actualizado a las ${clock(0)}.`) : failed.length ? '' : noTrips(mode),
-    mode !== 'bus' && nightNote(valenciaNow().date),
+    mode !== 'bus' && nightNote(valenciaNow().date, valenciaNow().minute),
     onFoot <= 30 ? tr`Andando son unos ${onFoot} min.` : '',
     about,
     failed.length ? tr`No se han podido consultar las combinaciones de ${failed.join(tr` ni de `)}.` : '',

@@ -153,7 +153,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     const plain = navigator.onLine === false ? tr`Sin conexión, horario previsto` : !getLive ? tr`Horario previsto, sin retrasos`
       : date !== valenciaNow().date ? tr`Horario previsto`
         : live?.deps.length ? tr`En directo y horario previsto` : tr`Sin datos en directo. Horario previsto`;
-    note.textContent = (stop.kind === 'metro' && nightNote(date)) || plain;
+    note.textContent = (stop.kind === 'metro' && nightNote(date, seen?.at ?? 720)) || plain;
     bubble.textContent = seen?.time ?? '';
     track.hidden = !maxTop();
     thumb.style.transform = `translateY(${maxTop() ? Math.min(1, Math.max(0, (top - from) / reach())) * thumbRange() : 0}px)`;
