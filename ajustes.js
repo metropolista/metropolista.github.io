@@ -5,6 +5,7 @@ import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
 import { changed } from './tiempos.js';
 import { openTimes } from './tiempos-ventana.js';
+import { openCopy } from './copia.js';
 import { tr, lang } from './i18n.js';
 
 const save = (key, value) => { try { localStorage.setItem(key, value); } catch { /* almacenamiento bloqueado */ } };
@@ -123,6 +124,19 @@ function tripsButton(open) {
   return b;
 }
 
+/** Entrada a la copia de seguridad (copia.js). */
+function copyButton() {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'inside';
+  const what = document.createElement('span');
+  what.className = 'muted';
+  what.textContent = tr`Favoritos y ajustes`;
+  b.append(tr`Copia de seguridad`, what);
+  b.onclick = openCopy;
+  return b;
+}
+
 /** Ayuda para el viaje: el letrero de cada tren y el billete. Cierra los ajustes y abre su pantalla. */
 function helpButtons(close) {
   const head = document.createElement('h2');
@@ -154,7 +168,7 @@ export function openSettings({ update, trips }) {
     if (title) [...list.querySelectorAll('.choice')].find((r) => r.getAttribute('aria-label') === title)?.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
   };
   paint();
-  dialog.append(...helpButtons(() => dialog.close()), placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), updateButton(update), close);
+  dialog.append(...helpButtons(() => dialog.close()), placesSection(), list, ...(trips ? [tripsButton(trips)] : []), timesButton(), copyButton(), updateButton(update), close);
   closeOutside(dialog);
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);

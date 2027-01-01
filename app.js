@@ -27,6 +27,7 @@ import { changesAt, preferred, preferredFirst } from './cambios.js';
 import { openSettings } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
+import { amounts, justRestored } from './copia.js';
 import { locate, nearestFirst, onPosition, position, soon } from './ubicacion.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
@@ -516,11 +517,7 @@ function importLink(hash) {
       go();
       const note = $('#savedNote');
       const hide = () => { clearTimeout(savedTimer); note.hidden = true; };
-      const what = [
-        places && (places === 1 ? tr`1 lugar` : tr`${places} lugares`),
-        trips.length && (trips.length === 1 ? tr`1 trayecto` : tr`${trips.length} trayectos`),
-        added.length && (added.length === 1 ? tr`1 parada` : tr`${added.length} paradas`),
-      ].filter(Boolean).join(', ');
+      const what = amounts({ places, trips: trips.length, stops: added.length });
       note.replaceChildren(el('span', '', tr`Guardado: ${what}`), btn(tr`Deshacer`, () => { hide(); undo(); apply(before.favs, before.usuals); go(); }));
       note.hidden = false;
       clearTimeout(savedTimer);
@@ -529,6 +526,14 @@ function importLink(hash) {
   });
 }
 let savedTimer = 0;
+/* Recién recuperada una copia de seguridad: se dice y se puede deshacer. */
+const restored = justRestored();
+if (restored) {
+  const note = $('#savedNote');
+  note.replaceChildren(el('span', '', restored.what ? tr`Copia recuperada: ${restored.what}` : tr`Copia recuperada`), btn(tr`Deshacer`, restored.undo));
+  note.hidden = false;
+  savedTimer = setTimeout(() => { note.hidden = true; restored.done(); }, 20000);
+}
 let removed = null; // última favorita quitada, para poder deshacer
 function goTrip(end, s) {
   trip[end] = s;
