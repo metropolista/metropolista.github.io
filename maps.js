@@ -13,8 +13,8 @@ export function walkLink(from, to, name, access = false, near = from) {
   const [start, goal] = access ? [from && !from.here ? doorOf(from, to) : null, doorOf(to, near)] : [];
   const query = new URLSearchParams({ api: 1, ...(from && !from.here ? { origin: text(start ?? from) } : {}), destination: text(goal ?? to), travelmode: 'walking' });
   const a = document.createElement('a');
-  Object.assign(a, { className: 'maps', href: `https://www.google.com/maps/dir/?${query}`, target: '_blank', rel: 'noopener noreferrer', textContent: tr`Ver en Maps` });
-  a.setAttribute('aria-label', tr`Ver en Maps la ruta andando hasta ${name}`);
+  Object.assign(a, { className: 'maps', href: `https://www.google.com/maps/dir/?${query}`, target: '_blank', rel: 'noopener noreferrer', textContent: tr`Camino en Maps` });
+  a.setAttribute('aria-label', tr`Camino en Maps, andando hasta ${name}`);
   if (!start && !goal) return a;
   const box = document.createElement('span');
   box.className = 'mapsBox';

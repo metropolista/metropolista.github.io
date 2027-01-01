@@ -192,7 +192,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const shown = named ? null : exitsToShow(id, place);
     return named || shown ? { named, shown, station, place, entering } : null;
   }
-  const exitBtn = ({ shown, station, place, entering }) => btn(entering ? tr`Ver por qué entrada entrar` : tr`Ver por qué salida salir`, () => openExits({ el, btn }, station, place, label(place), shown, entering), 'exitBtn');
+  const exitBtn = ({ shown, station, place, entering }) => btn(entering ? tr`Por dónde entrar` : tr`Por dónde salir`, () => openExits({ el, btn }, station, place, label(place), shown, entering), 'exitBtn');
   const exitText = ({ named, entering }) => doorText(entering, ...named.names);
   /** A dónde va: el último punto, si es una dirección, se nombra en la lengua elegida. */
   const headed = () => (trip.nodes.at(-1).key.startsWith('place:') ? street(trip.to) : trip.to);
@@ -239,8 +239,8 @@ export function createFollow({ $, el, btn, badge, onChange }) {
     const card = el('article', `card now${h.alert ? ' alert' : ''}`,
       el('h2', '', h.title),
       el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
-      way ? el('div', 'nowText', way.named ? el('strong', '', exitText(way)) : exitBtn(way)) : null,
-      nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
+      way?.named ? el('div', 'nowText', el('strong', '', exitText(way))) : null,
+      way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
       trust(now),
       late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null);
     const list = el('ol', 'path', ...nodes.map((n, j) => {
@@ -253,7 +253,7 @@ export function createFollow({ $, el, btn, badge, onChange }) {
       if (e && e.mode !== 'walk') li.style.setProperty('--ride', getComputedStyle(lineColor(e)).backgroundColor);
       if (j === p.i && p.f) { const dot = el('i', 'dot'); dot.style.top = `${Math.round(p.f * 100)}%`; li.append(dot); }
       if (state === 'here') li.setAttribute('aria-current', 'step');
-      if (e?.mode === 'walk' && j > p.i) li.append(...[wayOut(j)?.shown ? exitBtn(wayOut(j)) : null, mapsLink(j)].filter(Boolean)); // el de ahora va en la tarjeta
+      if (e?.mode === 'walk' && j > p.i) li.append(...[wayOut(j)?.shown ? el('div', 'walkLinks', mapsLink(j), exitBtn(wayOut(j))) : mapsLink(j)].filter(Boolean)); // el de ahora va en la tarjeta
       return li;
     }));
     const past = p.i - 1; // se deja a la vista la anterior

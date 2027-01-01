@@ -850,10 +850,11 @@ function step(l, target0, i, legs, origin, access) {
     const at = exit ?? unnamed?.[0];
     const [start, goal] = at ? after ? [a, { ...z, lat: at.lat, lon: at.lon }] : [{ ...a, lat: at.lat, lon: at.lon }, z] : [a, z];
     const [one, other] = exit?.names ?? [];
-    const line = exit ? el('div', 'toward', ...bold(doorText(after, mark(one), other && mark(other))))
-      : unnamed ? el('div', 'toward', btn(after ? tr`Ver por qué entrada entrar` : tr`Ver por qué salida salir`, () => openExits({ el, btn }, station, place, after ? nameOf(place) : where, unnamed, after), 'exitBtn')) : null;
-    const walk = [tr`Anda ${l.min} min hasta ${where}`, ' ', a && z ? walkLink(start, goal, where, access) : null];
-    return el('li', '', ...(after ? [...walk, line] : [line, ...walk])); // en el orden en que se hace
+    const text = tr`Anda ${l.min} min hasta ${where}`;
+    const maps = a && z ? walkLink(start, goal, where, access) : null;
+    if (unnamed) return el('li', '', text, el('div', 'walkLinks', maps, btn(after ? tr`Por dónde entrar` : tr`Por dónde salir`, () => openExits({ el, btn }, station, place, after ? nameOf(place) : where, unnamed, after), 'exitBtn')));
+    const line = exit ? el('div', 'toward', ...bold(doorText(after, mark(one), other && mark(other)))) : null;
+    return el('li', '', ...(after ? [text, ' ', maps, line] : [line, text, ' ', maps])); // en el orden en que se hace
   }
   const from = l.fromName || stationName(l.from);
   const to = l.toName || stationName(l.to);
