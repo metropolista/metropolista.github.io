@@ -31,6 +31,19 @@ jobs:
       - name: Avisar si cambian las reglas de zonas o las tarifas
         if: always()
         run: python3 scripts/contraste.py tarifas python3 scripts/tarifas.py
+      - name: Buscar huecos en los horarios y probar trayectos de cada red
+        if: always()
+        run: |
+          bad=0
+          for x in completo trayectos conector; do node scripts/$x.mjs || bad=1; done
+          exit $bad
+      # La EMT no responde desde aquí: esa se mira en la revisión de martes y viernes.
+      - name: Contrastar el directo con el horario y probar los servicios de la app
+        if: always()
+        run: |
+          bad=0
+          for x in metro tren amb bicis mapa servidor conector; do python3 scripts/contraste.py "directo-$x" node scripts/directo.mjs $x || bad=1; done
+          exit $bad
       - name: Guardar y publicar si hay cambios
         if: always()
         env:

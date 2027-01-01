@@ -2,6 +2,13 @@
  "accesos": "2026-12-31",
  "calles": "2027-01-01",
  "direcciones": "2026-12-31",
+ "directo-amb": "2027-01-01",
+ "directo-bicis": "2027-01-01",
+ "directo-conector": "2027-01-01",
+ "directo-mapa": "2027-01-01",
+ "directo-metro": "2027-01-01",
+ "directo-servidor": "2027-01-01",
+ "directo-tren": "2027-01-01",
  "horarios": "2026-12-31",
  "salidas": "2027-01-01",
  "tarifas": "2026-12-31"
