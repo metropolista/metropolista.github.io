@@ -189,7 +189,7 @@ button.dayNote.strike{background:color-mix(in srgb,#f0a020 20%,var(--card))}.day
 .only{display:flex;align-items:center;gap:10px;margin-top:8px;padding:4px 4px 4px 10px;border-radius:10px;background:color-mix(in srgb,var(--violet) 18%,transparent)}
 .only strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.only .badge{flex:none}.only button{flex:none;width:44px;padding:0;border:0}
 .only span:first-child:not(.badge){flex:1;font-weight:600}.only button:not([aria-label]){width:auto;padding:0 10px;color:var(--more);font-weight:600}
-.boardStatus .muted{flex:1}.pick{flex:none;width:44px;padding:0;display:grid;place-items:center;color:var(--muted)}.pick svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.unsure{margin:0 0 8px}.boardStatus .muted{flex:1}.pick{flex:none;width:44px;padding:0;display:grid;place-items:center;color:var(--muted)}.pick svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .pick.on{color:var(--more);border-color:var(--more)}
 .setup li label .badge{display:inline-grid;flex:none;min-width:32px}.setup li label .bus.badge{min-width:38px}.few{padding:16px 0 6px}
 #usual{display:grid;gap:10px;margin-top:10px}#usual[hidden]{display:none}#usualMore{margin-top:10px;padding-top:2px;padding-bottom:2px}

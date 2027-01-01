@@ -111,12 +111,17 @@ const amb = (id) => every.find((s) => s.kind === 'amb' && s.id === id);
     const plans = await planCombined(...(bit === 1 ? [spot, far] : [far, spot]), every, ['amb'], { now: { date: day, minute: 600 }, live: false });
     if (plans.some((p) => p.legs.some((l) => l.mode === 'amb' && banned.has(`${l.line}|${l[side]}`) && !free.has(`${l.line}|${l[side]}`)))) fail('MetroBus', bit === 1 ? 'sube donde solo se baja' : 'baja donde solo se sube');
   }
+  // Ninguna línea puede quedarse sin viajes en las dos últimas semanas publicadas: si faltan, horarios.py pone los de antes y lo dice.
+  const ends = Object.keys(days).sort().slice(-14);
+  const run = new Set([...new Set(ends.map((d) => days[d]))].flatMap((k) => JSON.parse(fs.readFileSync(new URL(`horarios/amb/viajes-${k}.json`, root), 'utf8')).routes.map((r) => r[0])));
+  const lacking = [...new Set(JSON.parse(fs.readFileSync(new URL('horarios/amb/paradas.json', root), 'utf8')).flatMap((s) => s[2]))].filter((l) => !run.has(l));
+  if (lacking.length) fail('MetroBus', 'líneas sin viajes', lacking);
   const raw = [{ line: '161A', route: 'València', estimations: [{ vehicleId: 1, minutesToArrival: 4, almex: { 'trip-id': '5-161_0_228_Domingos Septiembre a Julio1345_1_Inv D' } }, { vehicleId: 1, minutesToArrival: 50, almex: { 'trip-id': '5-161_0_228_Domingos Septiembre a Julio1345_1_Inv D' } }] },
     { line: '140B', route: 'Paterna', estimations: [{ vehicleId: 2, minutesToArrival: 3, almex: { 'trip-id': '9-D INV_140A_1_120_D INV1400_1' } }, { vehicleId: 3, minutesToArrival: 6 }] }];
   const got = parseBuses(raw);
   if (got.map((b) => `${b.line} ${b.minutes} ${b.start}`).join() !== '140B 3 null,161A 4 825,140B 6 null,161A 50 null') fail('directo de MetroBus', JSON.stringify(got));
   const bus = got.find((b) => b.start != null);
-  if (driftOf(bus, '161', 825, 850, 840) !== -6 || driftOf(bus, '161', 826, 850, 840) !== null || driftOf(bus, '170B', 825, 850, 840) !== null) fail('retraso de MetroBus');
+  if (driftOf(bus, '161', 825, 850, 840, 0) !== -6 || driftOf(bus, '161', 825, 850, 840, 1) !== null || driftOf(bus, '161', 826, 850, 840, 0) !== null || driftOf(bus, '170B', 825, 850, 840, 0) !== null) fail('retraso de MetroBus');
   const due = [[838, '161'], [845, '161'], [850, '161'], [870, '161']].map(([at, line]) => ({ at, line, dest: 'X', time: '' }));
   const shown = mergeBuses(due, [{ line: '161', dest: 'X', minutes: 4, plannedAt: 850 }, { line: '700', dest: 'Y', minutes: 2 }], 840, date);
   if (shown.map((d) => `${d.at}${d.live ? 'v' : d.lost ? '?' : ''}`).join() !== '838,844v,845?,870') fail('tablero de MetroBus', JSON.stringify(shown));

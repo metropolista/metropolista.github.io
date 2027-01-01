@@ -1,5 +1,7 @@
 // Textos en inglés. La clave es el texto en español, tal como está en el código; scripts/idiomas.py comprueba que no falte ninguno.
 window.IDIOMA.texts = {
+  "Horario de {}, sin confirmar": "{} timetable, not confirmed",
+  "Horario de {}, sin confirmar: {}": "{} timetable, not confirmed: {}",
   "Ampliar el mapa": "Enlarge the map",
   "Baja en {}": "Get off at {}",
   "Cerrar el mapa": "Close the map",

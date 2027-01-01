@@ -1,5 +1,5 @@
 // Horario oficial (GTFS de Metrovalencia y de la EMT) preparado por scripts/horarios.py.
-// horarios/<red>/dias.json: { days: { 'AAAA-MM-DD': tipoDeDia } }. El tipo es una huella de los viajes de ese día:
+// horarios/<red>/dias.json: { days: { 'AAAA-MM-DD': tipoDeDia }, guess }. El tipo es una huella de los viajes de ese día:
 // si dos ficheros son de versiones distintas no coincide, y así nunca se enseña el horario de otro día.
 // horarios/<red>/<parada>.json: { dest: [nombres], byDay: { tipoDeDia: lista },
 //   lists: [[[línea, destino, primer minuto, diferencias...], ...]] }
@@ -60,6 +60,11 @@ async function serviceDay({ kind, id }, date) {
   }
   return out;
 }
+
+/** Líneas sin horario publicado desde un día, que llevan el de antes: { línea: [primer día, 'AAAA-MM' del que sale] }. Solo pasa en MetroBus. */
+export const guesses = async (kind) => (kind === 'amb' ? (await json('horarios/amb/dias.json')).guess ?? {} : {});
+/** Mes del que sale el horario de una línea ese día, o '' si es el publicado. */
+export const guessOf = (guess, line, date) => (guess[line] && date >= guess[line][0] ? dayName(`${guess[line][1]}-15`, { month: 'long' }) : '');
 
 /** Todos los viajes de una fecha, o null si no hay horario publicado. */
 export async function tripsOf(kind, date) {

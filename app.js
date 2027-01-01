@@ -889,6 +889,7 @@ function step(l, target0, i, legs, origin, access) {
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
     l.dest ? el('div', 'toward', ...bold(tr`Destino ${mark(l.dest)}`)) : null, // lo que hay que buscar en el letrero
     l.mode === 'tren' && byRoad(l.line) ? el('div', 'toward', tr`En autobús, en lugar del tren`) : null,
+    l.guess ? el('div', 'muted', tr`Horario de ${l.guess}, sin confirmar`) : null,
     el('div', 'muted', `${when}${l.live ? ` (${driftText(l.late, l.mode) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}${l.platform ? ` · ${tr`vía ${l.platform}`}` : ''}`));
 }
 function onFootMark(min) {

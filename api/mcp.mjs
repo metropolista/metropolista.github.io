@@ -1,6 +1,6 @@
 // Conector MCP: permite preguntar a Metropolista desde Claude y otras apps de IA. Solo lectura: no guarda nada, tampoco lo que prepara para guardar en la app.
 // Atiende la revisión 2026-07-28 (sin sesión) y las anteriores, que empiezan con `initialize`.
-import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightNote, dayName, dayDiff, hhmm } from '../timetable.js';
+import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightNote, dayName, dayDiff, hhmm, guesses, guessOf } from '../timetable.js';
 import { fetchMetroLive } from '../sources.js';
 import { KINDS, byRoad, isBus, optional } from '../redes.js';
 import { mergeTrains, trainDepartures } from '../tren.js';
@@ -246,12 +246,15 @@ const run = {
       const state = d.cancelled ? ', CANCELADO' : d.live ? `${d.platform ? `, vía ${d.platform}` : ''}, en directo${d.planned && d.planned !== d.time ? `, prevista a las ${d.planned}` : ''}` : '';
       return `- ${d.time}${wait}, línea ${d.line} a ${d.dest}${state}${d.date !== date ? `, ya ${longDay(d.date)}` : ''}`;
     });
+    const guess = await guesses(stop.kind);
+    const old = [...new Set(wanted.map((d) => d.line))].filter((l) => guessOf(guess, l, date));
     const last = new Map(wanted.filter((d) => !d.next).map((d) => [`línea ${d.line} a ${d.dest}`, d.time]));
     return [
       `${label(stop)}, ${longDay(date)}${date === now.date ? `, consultado a las ${hhmm(now.minute)}` : ''}:`,
       ...(rows.length ? rows : ['No quedan salidas.']),
       `Última del día: ${[...last].slice(0, 12).map(([k, t]) => `${k}, ${t}`).join('; ') || 'sin servicio'}.`,
       live ? 'Lo que no dice "en directo" es horario previsto.' : `Es el horario previsto, sin retrasos.${stop.kind === 'bus' && date === now.date ? ' Los minutos en directo del bus se ven al abrir el enlace.' : ''}`,
+      ...(old.length ? [`Líneas ${old.join(', ')}: MetroBus no ha publicado su horario de ese día. Es el de ${guessOf(guess, old[0], date)}, sin confirmar.`] : []),
       ...(stop.kind === 'metro' ? next.map((d) => nightNote(date, d.at)).filter(Boolean).slice(0, 1) : []),
       `Ver en Metropolista: ${APP}#/parada/${stop.kind}/${stop.id}`,
     ].join('\n');
@@ -293,7 +296,7 @@ const run = {
       const n = rides(p).length - 1;
       return [`Opción ${i + 1}: sal a las ${hhmm(start)}${wait}, llegas hacia las ${hhmm(minute + p.arrive)}, ${n ? `transbordo en ${new Intl.ListFormat('es').format(changesAt(p))}` : 'sin transbordo'}.`,
         ...p.legs.map((l) => (l.mode === 'walk' ? `- Anda ${l.min} min hasta ${l.toName}`
-          : `- ${l.time} ${l.mode === 'metro' ? 'Metro' : l.mode === 'tren' ? byRoad(l.line) ? 'Autobús que sustituye al tren de Cercanías,' : 'Cercanías' : l.mode === 'amb' ? 'MetroBus' : 'Bus'} línea ${l.line} dirección ${l.dest}${l.live ? ' (en directo)' : ''}: de ${l.fromName}${l.stopId ? ` (parada ${l.stopId})` : ''}${l.platform ? ` (vía ${l.platform})` : ''} a ${l.toName}, ${l.min} min`))].join('\n');
+          : `- ${l.time} ${l.mode === 'metro' ? 'Metro' : l.mode === 'tren' ? byRoad(l.line) ? 'Autobús que sustituye al tren de Cercanías,' : 'Cercanías' : l.mode === 'amb' ? 'MetroBus' : 'Bus'} línea ${l.line} dirección ${l.dest}${l.live ? ' (en directo)' : ''}: de ${l.fromName}${l.stopId ? ` (parada ${l.stopId})` : ''}${l.platform ? ` (vía ${l.platform})` : ''} a ${l.toName}, ${l.min} min${l.guess ? `, con el horario de ${l.guess}, sin confirmar` : ''}`))].join('\n');
     });
     return [
       `De ${label(from)} a ${label(to)}, ${longDay(date)}${arriveBy != null ? `, llegando antes de las ${hhmm(arriveBy)}` : ''}. En València son las ${hhmm(now.minute)}.`,

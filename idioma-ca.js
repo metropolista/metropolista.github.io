@@ -1,5 +1,7 @@
 // Textos en valenciano. La clave es el texto en español, tal como está en el código; scripts/idiomas.py comprueba que no falte ninguno.
 window.IDIOMA.texts = {
+  "Horario de {}, sin confirmar": "Horari ({}), sense confirmar",
+  "Horario de {}, sin confirmar: {}": "Horari ({}), sense confirmar: {}",
   "Ampliar el mapa": "Ampliar el mapa",
   "Baja en {}": "Baixa en {}",
   "Cerrar el mapa": "Tancar el mapa",

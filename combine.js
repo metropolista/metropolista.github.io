@@ -1,6 +1,6 @@
 // Combina metro, bus, MetroBus y Cercanías con todos los viajes del día (horarios/<red>/viajes-<tipo de día>.json, de scripts/horarios.py).
 // Es el algoritmo RAPTOR: en cada vuelta se permite un viaje más y se guarda la hora más temprana de llegada a cada parada.
-import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
+import { tripsOf, mergeLive, valenciaNow, addDays, hhmm, guesses, guessOf } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkTo } from './planner.js';
 import { times } from './tiempos.js';
@@ -28,10 +28,10 @@ async function loadRoutes(nets, date, minute) {
       if (!shift && !extra) throw new Error('Día sin horario');
       return;
     }
-    for (const [line, dest, ids, shapes, starts, extra] of data.routes) {
+    for (const [line, dest, ids, shapes, starts, extra, way] of data.routes) {
       const [nums, limits] = [net === 'tren' && extra, net === 'amb' && extra]; // números de tren; paradas en las que solo se baja o se sube
-      const k = `${net}|${line}|${data.dest[dest]}|${ids.map((i) => data.stops[i])}|${limits || ''}`;
-      if (!routes.has(k)) routes.set(k, { net, line, dest: data.dest[dest], stops: ids.map((i) => `${net}:${data.stops[i]}`), limits, trips: [] });
+      const k = `${net}|${line}|${data.dest[dest]}|${ids.map((i) => data.stops[i])}|${limits || ''}|${way ?? ''}`;
+      if (!routes.has(k)) routes.set(k, { net, line, dest: data.dest[dest], stops: ids.map((i) => `${net}:${data.stops[i]}`), limits, way, trips: [] });
       const r = routes.get(k);
       const cum = shapes.map((hops) => { let t = 0; return [0, ...hops.map((h) => (t += h))]; });
       let at = shift * 1440;
@@ -225,7 +225,7 @@ async function withLive(net, keys, { date, minute }, trains, buses = []) {
     for (const [r, i] of live.length ? net.serving.get(k) ?? [] : []) {
       late.set(r, (late.get(r) ?? r.trips).map((x) => {
         if (x.live) return x;
-        const by = live.map((b) => driftOf(b, r.line, (x.at - x.shift * 1440) % 1440, x.at + x.times[i], minute)).find((d) => d != null);
+        const by = live.map((b) => driftOf(b, r.line, (x.at - x.shift * 1440) % 1440, x.at + x.times[i], minute, r.way)).find((d) => d != null);
         return by == null ? x : { ...x, at: x.at + by, late: by, live: true };
       }));
     }
@@ -301,6 +301,7 @@ export async function planByStop(place, to, stops, from, nets) {
 export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus', 'amb', 'tren'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null, here = null } = {}) {
   const { date, minute } = now;
   let net = await prepare(nets, date, minute, stops);
+  const guess = nets.includes('amb') ? await guesses('amb').catch(() => ({})) : {};
   const own = `${from.kind}:${from.id}`;
   const board = (r, i) => (here.line && r.net === 'tren' && from.kind === 'tren' && r.stops[i + 1] !== here.next ? trainChange(from.id) : here.line && r.net === 'metro' && from.kind === 'metro' && !(here.next && r.stops[i + 1] === here.next) ? changeMinutes(from.id, here.line, r.line) : 0);
   const access = only ?? net.near(from, MAX_WALK).map(([k, walk]) => (!here ? [k, walk] : k === own ? [k, 0, board] : [k, walk + gate(from.kind, from.id, here.line)]));
@@ -399,6 +400,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       legs.push({
         mode: x.r.net, line: x.r.line, dest: x.r.dest, fromName: name(a), toName: name(b), fromId: a.split(':')[1], toId: b.split(':')[1], dep: dep - minute, time: hhmm(dep),
         live: !!x.trip.live || (!i && late != null), late: x.trip.late ?? (i ? 0 : late ?? 0), min: Math.max(1, leaves(x) - boards(x)), stops: x.to - x.from, same: follows, stopId: isBus(x.r.net) ? a.split(':')[1] : undefined,
+        ...(x.r.net === 'amb' && { guess: guessOf(guess, x.r.line, addDays(date, Math.floor(dep / 1440))) }),
         ...(x.trip.platform?.stop === a.split(':')[1] && { platform: x.trip.platform.name }),
       });
       const next = rides[i + 1];

@@ -1,4 +1,4 @@
-import { driftText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
+import { driftText, guesses, guessOf, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
 import { mergeTrains } from './tren.js';
 import { mergeBuses } from './metrobus.js';
 import { closeOutside } from './dialog.js';
@@ -60,7 +60,9 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   let only = null; // { line, dest }: solo esa línea y destino
   let saved = choice.get()?.length ? new Set(choice.get()) : null; // «línea|destino» elegidos para esta parada
   let everything = false; // verlo todo un momento sin perder lo elegido
-  const total = (await destinationsOf(stop)).length;
+  const every = await destinationsOf(stop);
+  const total = every.length;
+  const guess = await guesses(stop.kind);
 
   const day = el('button', 'day');
   day.type = 'button';
@@ -68,7 +70,8 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   const bar = el('div', 'only');
   bar.hidden = true;
   const slider = el('div', 'slider');
-  body.append(bar, slider);
+  const unsure = el('p', 'muted unsure');
+  body.append(bar, unsure, slider);
   const view = el('div', 'view');
   view.tabIndex = 0;
   view.setAttribute('role', 'region');
@@ -159,6 +162,9 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     const plain = navigator.onLine === false ? tr`Sin conexión, horario previsto` : !getLive ? tr`Horario previsto, sin retrasos`
       : date !== valenciaNow().date ? tr`Horario previsto`
         : live?.deps.length ? tr`En directo y horario previsto` : tr`Sin datos en directo. Horario previsto`;
+    const lines = [...new Set(every.map((d) => d.line))].filter((l) => guessOf(guess, l, date));
+    unsure.hidden = !lines.length;
+    if (lines.length) unsure.textContent = tr`Horario de ${guessOf(guess, lines[0], date)}, sin confirmar: ${lines.join(', ')}`;
     note.textContent = (stop.kind === 'metro' && nightNote(date, seen?.at ?? 720)) || plain;
     bubble.textContent = seen?.time ?? '';
     track.hidden = !maxTop();
@@ -237,7 +243,6 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   }
   /** Lista de líneas y destinos de la parada, para elegir cuáles se ven siempre. */
   async function choose() {
-    const every = await destinationsOf(stop);
     // Los destinos con cuatro salidas sueltas van al final, para que no estorben.
     const most = Math.max(...every.map((d) => d.n));
     const few = every.filter((d) => d.n < most * 0.1);

@@ -104,11 +104,10 @@ def convert(net, data, min_stops):
         for c in rows('calendar_dates.txt'):
             (active[day(c['date'])].add if c['exception_type'].strip() == '1' else active[day(c['date'])].discard)(c['service_id'])
 
-    today = datetime.date.today()
-    first = today - datetime.timedelta(today.weekday() + 7)  # por semanas, para no cambiar ficheros a diario
-    days = {d: frozenset(s) for d, s in active.items() if s and d >= first}
     line = {r['route_id']: r['route_short_name'].strip() for r in rows('routes.txt')}
     trips = {t['trip_id']: t for t in rows('trips.txt')}
+    today = datetime.date.today()
+    first = today - datetime.timedelta(today.weekday() + 7)  # por semanas, para no cambiar ficheros a diario
     stop_rows = {s['stop_id']: s for s in rows('stops.txt')}
     name = {i: s['stop_name'].strip() for i, s in stop_rows.items()}
 
@@ -120,6 +119,7 @@ def convert(net, data, min_stops):
         if net == 'amb':
             limits[s['trip_id']].append((int(s['stop_sequence']), (s['pickup_type'] == '1') + 2 * (s['drop_off_type'] == '1')))
     limits = {trip: [x for _, x in sorted(list_)] for trip, list_ in limits.items()}
+    guess, news = complete(active, trips, calls, line) if net == 'amb' else {}, []
     by_service = collections.defaultdict(lambda: collections.defaultdict(set))
     for trip, stops in calls.items():
         stops.sort()
@@ -132,6 +132,7 @@ def convert(net, data, min_stops):
             if net == 'amb' and limits[trip][n] & 1:
                 continue
             by_service[stop][t['service_id']].add((line[t['route_id']], end, at))
+    days = {d: frozenset(s) for d, s in active.items() if s and d >= first}
 
     if today not in days or len(by_service) < min_stops:
         raise ValueError(f'GTFS sospechoso: {len(days)} días, {len(by_service)} paradas, hoy {"sí" if today in days else "no"} incluido')
@@ -141,7 +142,7 @@ def convert(net, data, min_stops):
     content = collections.defaultdict(list)
     for trip, stops in calls.items():
         t = trips[trip]
-        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops], *([train(trip)] if net == 'tren' else [limits[trip]] if net == 'amb' else [])))
+        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops], *([train(trip)] if net == 'tren' else [limits[trip], t['direction_id']] if net == 'amb' else [])))
     kinds = {}
     for s in dict.fromkeys(days[d] for d in sorted(days)):
         runs = sorted(json.dumps(r, ensure_ascii=False) for service in s for r in content[service])
@@ -149,9 +150,13 @@ def convert(net, data, min_stops):
     if len(set(kinds.values())) < len({tuple(sorted(json.dumps(r) for x in s for r in content[x])) for s in kinds}):
         raise ValueError('dos tipos de día con la misma huella')
     out = ROOT / 'horarios' / net
+    if net == 'amb' and (out / 'paradas.json').exists():
+        before = {l for s in json.loads((out / 'paradas.json').read_text('utf-8')) for l in s[2]}
+        known = json.loads((out / 'dias.json').read_text('utf-8')).get('guess', {})
+        news = sorted((before - {l for s in by_service.values() for t in s.values() for l, _, _ in t}) | (guess.keys() - known.keys()))
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    dump(out / 'dias.json', {'days': {str(d): kinds[days[d]] for d in sorted(days)}})
+    dump(out / 'dias.json', {'days': {str(d): kinds[days[d]] for d in sorted(days)}, **({'guess': guess} if guess else {})})
     for stop, services in by_service.items():
         dest, lists, seen, by_day = {}, [], {}, {}
         for kind, i in kinds.items():
@@ -187,6 +192,43 @@ def convert(net, data, min_stops):
     print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
     if max(days) < today + datetime.timedelta(4):
         raise ValueError(f'el horario publicado acaba el {max(days)}')
+    if news:  # los horarios ya están guardados: avisa una sola vez, para mirarlo
+        raise ValueError(f'líneas que se han quedado sin horario: {", ".join(news)}')
+
+
+def complete(active, trips, calls, line):
+    """MetroBus publica a veces líneas sin viajes desde un día, aunque sigan circulando (enero de 2027: 27 líneas).
+
+    Esos días se rellenan con los de antes: los del día en que el resto de líneas hacía el servicio más parecido, que es lo que
+    dice si es laborable, lectivo o festivo. Cambia `active` y los servicios de `trips`, que pasan a ser de una sola línea.
+    Devuelve { línea: [primer día rellenado, mes del que sale] }, para decir en la app que está sin confirmar.
+    """
+    runs = collections.defaultdict(set)  # servicio y línea: viajes
+    parts = collections.defaultdict(set)
+    for trip, stops in calls.items():
+        t, first = trips[trip], min(stops)
+        l = line[t['route_id']]
+        parts[t['service_id']].add((t['service_id'], l))
+        t['service_id'] = (t['service_id'], l)
+        runs[t['service_id']].add((l, first[1], first[2]))
+    for d, services in active.items():
+        active[d] = {p for s in services for p in parts.get(s, ())}
+    dates = sorted(d for d, s in active.items() if s)
+    ran = collections.defaultdict(list)
+    for d in dates:
+        for l in {l for _, l in active[d]}:
+            ran[l].append(d)
+    gone = {l: max(r) for l, r in ran.items() if (dates[-1] - max(r)).days >= GAP}
+    if not gone:
+        return {}
+    rest = {d: set().union(*(runs[p] for p in active[d] if p[1] not in gone)) for d in dates}
+    start = next(d for d in dates if d > max(gone.values()))  # no todas circulan a diario: cuenta la última en parar
+    model = [d for d in dates if d < start and (d.month, d.day) not in ((12, 24), (12, 25), (12, 31))]  # días con horario propio
+    for d in [d for d in dates if d >= start]:
+        like = max(model, key=lambda m: (len(rest[d] & rest[m]) / len(rest[d] | rest[m]), m.weekday() == d.weekday(), -m.toordinal()))  # a igualdad, el más lejos de Navidad
+        active[d] |= {p for p in active[like] if p[1] in gone}
+        print(f'  {d} como el {like}')
+    return {l: [str(start), f'{max(ran[l]):%Y-%m}'] for l in sorted(gone)}
 
 
 def journeys(out, kinds, calls, trips, line, name, net, limits):
@@ -195,7 +237,7 @@ def journeys(out, kinds, calls, trips, line, name, net, limits):
     { stops: [ids], dest: [nombres], routes: [[línea, destino, [paradas], [recorridos], [viajes]], ...] }
     recorrido: minutos entre paradas; viaje: hora de salida (diferencia con la anterior), recorrido.
     En Cercanías cada ruta lleva además los números de sus trenes, en el mismo orden que los viajes.
-    En MetroBus, lo que se puede hacer en cada parada: 0, subir y bajar; 1, solo bajar; 2, solo subir; 3, nada.
+    En MetroBus, lo que se puede hacer en cada parada: 0, subir y bajar; 1, solo bajar; 2, solo subir; 3, nada. Y el sentido (0 o 1), para reconocer el viaje en el directo.
     """
     by_service = collections.defaultdict(list)
     for trip in calls:
@@ -208,14 +250,14 @@ def journeys(out, kinds, calls, trips, line, name, net, limits):
                 end = name[run[-1][1]] if net == 'metro' else trips[trip]['trip_headsign'].strip() or name[run[-1][1]]
                 ids = tuple(stops.setdefault(s, len(stops)) for _, s, _ in run)
                 times = [t for _, _, t in run]
-                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids, tuple(limits.get(trip, ()))].add((times[0], tuple(b - a for a, b in zip(times, times[1:])), *([train(trip)] if net == 'tren' else [])))
+                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids, tuple(limits.get(trip, ())), int(trips[trip]['direction_id']) if net == 'amb' else 0].add((times[0], tuple(b - a for a, b in zip(times, times[1:])), *([train(trip)] if net == 'tren' else [])))
         packed = []
-        for (l, d, ids, limit), runs in sorted(routes.items()):
+        for (l, d, ids, limit, way), runs in sorted(routes.items()):
             shapes, list_, before = {}, [], 0
             for start, hops, *_ in sorted(runs):
                 list_ += [start - before, shapes.setdefault(hops, len(shapes))]
                 before = start
-            packed.append([l, d, ids, list(shapes), list_, *([[r[2] for r in sorted(runs)]] if net == 'tren' else [limit] if net == 'amb' else [])])
+            packed.append([l, d, ids, list(shapes), list_, *([[r[2] for r in sorted(runs)]] if net == 'tren' else [limit, way] if net == 'amb' else [])])
         dump(out / f'viajes-{i}.json', {'stops': list(stops), 'dest': list(dest), 'routes': packed})
 
 
@@ -252,6 +294,9 @@ def network(calls, trips, line):
     text += 'export const PATTERNS = ' + json.dumps(kept, indent=0) + ';\n'
     text += 'export const HOPS = ' + json.dumps({k: min(c, key=lambda m: (-c[m], m)) for k, c in sorted(hops.items())}, indent=0) + ';\n'
     (ROOT / 'network.js').write_text(text, 'utf-8')
+
+
+GAP = 14  # días seguidos sin viajes al final del fichero para pensar que falta el horario de una línea
 
 
 class Down(OSError):
