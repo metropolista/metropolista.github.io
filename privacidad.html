@@ -21,13 +21,14 @@
   <p>Si haces una copia de seguridad en los ajustes, el archivo lleva tus lugares con su dirección, tus trayectos, tus paradas y los ajustes. Se crea en tu móvil y Metropolista no lo recibe: lo guardas o lo envías tú. Quien tenga el archivo puede leerlo.</p>
 
   <h2>Tu ubicación</h2>
-  <p>Solo se usa si das permiso: al pulsar una opción que la necesita y, si «Usar mi ubicación» está activado en los ajustes, al abrir la app para poner primero los trayectos y las paradas que tienes más cerca. Puedes desactivarlo ahí cuando quieras; el permiso del navegador se quita en los ajustes del navegador. La app no guarda tu ubicación ni la envía durante un trayecto en marcha: la compara en el móvil con las paradas del recorrido. Las paradas cercanas se calculan en el móvil. Si la eliges como origen o destino, sus coordenadas se envían al planificador de la EMT para calcular el viaje en bus.</p>
+  <p>Solo se usa si das permiso: al pulsar una opción que la necesita y, si «Usar mi ubicación» está activado en los ajustes, al abrir la app para poner primero los trayectos y las paradas que tienes más cerca. Puedes desactivarlo ahí cuando quieras; el permiso del navegador se quita en los ajustes del navegador. La app no guarda tu ubicación ni la envía durante un trayecto en marcha: la compara en el móvil con las paradas y las calles del recorrido. Las paradas cercanas se calculan en el móvil. Si la eliges como origen o destino, sus coordenadas se envían al planificador de la EMT para calcular el viaje en bus.</p>
 
   <h2>Lo que se consulta fuera</h2>
   <ul>
     <li><strong>Calles y lugares:</strong> lo que escribes en el buscador de paradas, el origen, el destino, la dirección de un lugar que guardas o la que trae un enlace se envía, a partir de cuatro letras, a CartoCiudad (Instituto Geográfico Nacional) y a Photon (komoot, con datos de OpenStreetMap).</li>
     <li><strong>Dictado por voz:</strong> solo si pulsas el micrófono de origen o destino, tu navegador convierte lo que dices en texto. En Chrome, para hacerlo, el audio va a Google. Metropolista no recibe ni guarda la grabación, solo el texto.</li>
-    <li><strong>Mapas de «Cerca de mí», de los accesos y de las entradas y salidas:</strong> los trozos de mapa se piden a OpenFreeMap, que así puede saber qué zona estás viendo. No recibe tu posición exacta.</li>
+    <li><strong>Mapas de «Cerca de mí», del trayecto en marcha, de los accesos y de las entradas y salidas:</strong> los trozos de mapa se piden a OpenFreeMap, que así puede saber qué zona estás viendo. No recibe tu posición exacta.</li>
+    <li><strong>Camino a pie de un trayecto en marcha:</strong> lo calcula tu móvil. Para eso descarga de la web de Metropolista las calles de la zona, en cuadros de un kilómetro. Tu posición exacta no sale del móvil.</li>
     <li><strong>Avisos:</strong> la lista completa se pide a la EMT y, a través del servidor de Metropolista, a Metrovalencia. Qué paradas te interesan no sale del móvil.</li>
     <li><strong>Bicis de Valenbisi:</strong> solo si las activas en los ajustes, al abrir «Cerca de mí» se pide al Geoportal de València la lista completa de estaciones. Dónde estás no sale del móvil.</li>
     <li><strong>Viajes en bus:</strong> las coordenadas del origen y el destino van a la EMT de València.</li>

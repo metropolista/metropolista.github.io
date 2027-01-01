@@ -1194,7 +1194,7 @@ function route() {
   if (view === 'plan' && stops.length) plan.show(stops, kind === 'zonas');
   if (view === 'cards') cards.show(kind);
   if (view === 'guide' && stops.length) guide.show(stops); else guide.leave();
-  if (view === 'follow') follow.show(); else follow.leave();
+  if (view === 'follow') follow.show(kind === 'mapa'); else follow.leave();
   if (view === 'home') { renderHome(); locate(); }
   if (view === 'stop') { let code = ''; try { code = decodeURIComponent(id ?? ''); } catch { /* enlace mal formado */ } renderStop(kind, code); }
   if (view === 'near' && stops.length) {

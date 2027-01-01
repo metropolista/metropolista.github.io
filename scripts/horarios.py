@@ -8,6 +8,7 @@ import collections, csv, datetime, hashlib, http.client, io, json, pathlib, shut
 
 from contraste import DOWN
 from especiales import special
+from trazo import pack, thin
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c6367ecf351/resource/c81b69e6-c082-44dc-acc6-66fc417b4e66/download/google_transit.zip'
@@ -108,6 +109,7 @@ def convert(net, data, min_stops):
     dump(out / 'paradas.json', [[i, name[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
                                  round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([zone[i]] if net == 'metro' else [])] for i, s in sorted(by_service.items())])
     journeys(out, kinds, calls, trips, line, name, net)
+    tracks(out, {(line[trips[t]['route_id']], trips[t]['shape_id']) for t in calls if (trips[t].get('shape_id') or '').strip()}, rows('shapes.txt') if 'shapes.txt' in z.namelist() else ())
     special(out)
     print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
     if max(days) < today + datetime.timedelta(4):
@@ -140,6 +142,23 @@ def journeys(out, kinds, calls, trips, line, name, net):
                 before = start
             packed.append([l, d, ids, list(shapes), list_])
         dump(out / f'viajes-{i}.json', {'stops': list(stops), 'dest': list(dest), 'routes': packed})
+
+
+def tracks(out, used, rows):
+    """Por dónde va cada línea, para dibujarla, con recorridos en enteros de 0,00001 grados (un punto y diferencias).
+
+    trazado-LÍNEA.json en el bus. En el metro, trazado.json con todos: faltan trozos en algunas líneas que están en otras.
+    """
+    points = collections.defaultdict(list)
+    for r in rows:
+        points[r['shape_id']].append((int(r['shape_pt_sequence']), round(float(r['shape_pt_lat']) * 1e5), round(float(r['shape_pt_lon']) * 1e5)))
+    lines = collections.defaultdict(set)
+    for l, shape in used:
+        p = [x[1:] for x in sorted(points[shape])]
+        if len(p) > 1:
+            lines['' if out.name == 'metro' else f'-{l}'].add(tuple(thin(p, ())))
+    for l, shapes in lines.items():
+        dump(out / f'trazado{l}.json', [pack(s) for s in sorted(shapes)])
 
 
 def network(calls, trips, line):

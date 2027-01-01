@@ -333,3 +333,27 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .now .quiet{text-align:left;text-decoration:underline}
 .prefs .tell{flex:none}.feedback>*{flex:none}.feedback{overflow-y:auto}.feedback p{margin:0}.feedback p:empty{display:none}
 textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--field);border:1px solid var(--fieldline);border-radius:10px;padding:12px;resize:vertical}
+
+/* Mapa del trayecto en marcha */
+#follow{display:flex;flex-direction:column}#follow[hidden]{display:none}.sheet{display:contents}
+.sheet>.top{order:1}.sheet>.card{order:3}.sheet>*{order:5}.tripMap{order:4}
+.tripMap{position:relative;flex:none;height:150px;margin:0 0 12px;border-radius:14px;overflow:hidden;background:var(--card);box-shadow:var(--lift)}.tripMap[hidden]{display:none}
+.tripCanvas{position:absolute;inset:0}
+.mapBy{position:absolute;left:6px;bottom:3px;margin:0;padding:0 4px;border-radius:4px;font-size:.5625rem;color:var(--muted);background:color-mix(in srgb,var(--bg) 75%,transparent)}.mapBy a{color:inherit;text-decoration:none}
+.mapTools{position:absolute;right:8px;top:8px;display:grid;gap:8px}
+.mapTool{width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center;border-radius:12px;background:var(--card);color:var(--violet);border:0;box-shadow:0 1px 5px #0006}.mapTool svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mapTool.shut{display:none}#follow:not(.big) :is(.whole,.mine){display:none}
+.stopDot{width:14px;height:14px;box-sizing:border-box;border-radius:50%;background:#fff;border:3px solid #1b1140}
+.stopSign{display:flex;align-items:center;gap:4px;padding:3px 7px 3px 4px;border-radius:9px;background:var(--card);color:var(--ink);font-size:.8125rem;font-weight:700;white-space:nowrap;box-shadow:0 1px 5px #0006}.stopSign>span:last-child:first-child{padding-left:4px}.stopSign .badge{transform:scale(.78);margin:-5px -4px}
+.tripMap .me{z-index:3}.me.maybe{background:transparent;border:3px dashed var(--accent);box-shadow:0 0 0 3px var(--bg)}
+.far{flex:none;padding:2px 9px;border-radius:8px;background:var(--fill);white-space:nowrap}
+body.mapOpen nav{display:none}
+.big .tripMap{position:fixed;inset:0;height:auto;margin:0;border-radius:0;z-index:4}
+.big .sheet{display:block;position:fixed;left:0;right:0;bottom:0;z-index:5;max-width:640px;margin:auto;max-height:70dvh;overflow:auto;padding:10px 16px calc(12px + env(safe-area-inset-bottom));border-radius:18px 18px 0 0;background:var(--bg);box-shadow:var(--barlift)}
+.big .sheet>.top{position:static;margin:0;padding:0 0 4px}.big .sheet>.card{margin:4px 0 8px}
+.big .sheet>.path,.big .sheet>.muted{display:none}.big.steps .path{display:block!important}
+.big .now .walkLinks,.big .now .maps,.big .now .mapsBox{display:none}.big .now{padding:12px 14px}.big .finish{min-height:44px}.big .allStops{width:100%;min-height:44px;border:0;text-align:center}.big .sheet h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.big .sheet>.top>div{min-width:0}
+.big .mapTools{top:calc(12px + env(safe-area-inset-top));right:12px}.big .mapTool.big{display:none}
+.big .mapTool.shut{display:grid;position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top))}
+.big .guess,.big .sure{margin-top:8px;padding:6px 10px}
+.big .mapBy{bottom:auto;top:2px;left:50%;transform:translateX(-50%);white-space:nowrap}

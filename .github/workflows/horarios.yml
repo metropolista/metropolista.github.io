@@ -22,6 +22,9 @@ jobs:
       - name: Contrastar las salidas de las estaciones
         if: always()
         run: python3 scripts/contraste.py salidas python3 scripts/salidas.py
+      - name: Contrastar las calles por las que se anda
+        if: always()
+        run: python3 scripts/contraste.py calles python3 scripts/calles.py
       - name: Comprobar que las direcciones llevan a su sitio
         if: always()
         run: python3 scripts/contraste.py direcciones node scripts/direcciones.mjs
@@ -33,7 +36,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git add horarios network.js accesos.json salidas.json scripts/contraste.json
+          git add horarios network.js accesos.json salidas.json calles scripts/contraste.json
           git diff --cached --quiet && exit 0
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

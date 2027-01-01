@@ -2,11 +2,12 @@
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
 import { locationOff } from './ubicacion.js';
 import { metres } from './planner.js';
-import { loadDoors } from './access.js';
+import { doorOf, loadDoors } from './access.js';
 import { walkLink } from './maps.js';
 import { doorText, exitFor, exitsToShow, openExits } from './salidas.js';
-import { tr } from './i18n.js';
+import { tr, lang } from './i18n.js';
 import { street } from './calles.js';
+import { createTripMap } from './mapa-viaje.js';
 
 const KEY = 'trayecto-v1';
 const MIN = 60000;
@@ -145,6 +146,16 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
   let next = null; // combinaciones para seguir: { id, at, list, note, pick, busy, failed }
   let all = false; // enseñar también las paradas que ya quedan atrás
   const box = $('#follow');
+  let big = false; // el mapa, a pantalla completa: es la dirección #/viaje/mapa, para que «atrás» lo cierre
+  let pushed = false; // se ha abierto desde aquí y hay un paso atrás en el historial
+  let steps = false; // con el mapa entero, ver también todas las paradas
+  let far = null; // lo que queda del tramo a pie `i`, por las calles: { i, m }
+  const sheet = el('div', 'sheet');
+  const map = createTripMap({
+    el, btn, badge, colorOf: (e) => getComputedStyle(lineColor(e)).backgroundColor,
+    open: () => { pushed = true; location.hash = '#/viaje/mapa'; },
+    close: () => { if (pushed) history.back(); else location.replace('#/viaje'); },
+  });
   try { trip = JSON.parse(localStorage.getItem(KEY)); } catch { /* sin trayecto guardado */ }
   if (trip && Date.now() > trip.nodes.at(-1).arr + 120 * MIN) { trip = null; forget(); }
   if (trip?.access) loadDoors().then(() => draw(), () => {});
@@ -161,7 +172,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     const now = Date.now();
     const here = { lat: coords.latitude, lon: coords.longitude, accuracy: coords.accuracy };
     const p = match(trip.nodes, here, where(now));
-    fix = { at: now, accuracy: coords.accuracy, on: !!p };
+    fix = { at: now, accuracy: coords.accuracy, on: !!p, lat: here.lat, lon: here.lon };
     if (p) {
       trip.anchor = { ...p, at: now };
       trip.by = 'gps';
@@ -203,7 +214,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
   }
   document.addEventListener('visibilitychange', () => { awake(); draw(); });
 
-  function end() { halt(); trip = null; fix = null; forget(); onChange(); location.hash = '#/ir'; }
+  function end() { halt(); map.stop(); far = null; trip = null; fix = null; forget(); onChange(); location.hash = '#/ir'; }
 
   /** Enlace a Maps del tramo a pie que empieza en el punto `j`. El primero y el que se está andando salen de donde esté la persona. */
   function mapsLink(j, now) {
@@ -225,6 +236,18 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     const shown = named ? null : exitsToShow(id, place);
     return named || shown ? { named, shown, station, place, entering } : null;
   }
+  /** Puerta de la estación del tramo a pie que empieza en el punto `j`, para el mapa: { lat, lon, entering } o null. */
+  function door(j) {
+    const way = wayOut(j);
+    const exit = way?.named ?? way?.shown[0];
+    if (exit) return { lat: exit.lat, lon: exit.lon, entering: way.entering };
+    if (!trip.access) return null;
+    const [a, c] = [trip.nodes[j], trip.nodes[j + 1]].map((n) => { const [kind, id] = n.key.split(':'); return { ...n, kind, id }; });
+    const entering = c.kind === 'metro' && a.kind !== 'metro';
+    const lift = entering ? doorOf(c, a) : doorOf(a, c);
+    return lift ? { lat: lift.lat, lon: lift.lon, entering } : null;
+  }
+  const distance = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} km`);
   const exitBtn = ({ shown, station, place, entering }) => btn(entering ? tr`Por dónde entrar` : tr`Por dónde salir`, () => openExits({ el, btn }, station, place, label(place), shown, entering), 'exitBtn');
   const exitText = ({ named, entering }) => doorText(entering, ...named.names);
   /** A dónde va: el último punto, si es una dirección, se nombra en la lengua elegida. */
@@ -354,7 +377,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       el('h2', '', h.title),
       missed ? btn(tr`Lo he cogido`, () => took(st.j), 'quiet') : null,
       missed ? onwardBox(st.j) : null,
-      missed ? null : el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
+      missed ? null : el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, far && far.i === p.i ? el('strong', 'far', distance(far.m)) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
       way?.named ? el('div', 'nowText', el('strong', '', exitText(way))) : null,
       way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : !missed && nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
       st?.kind === 'ask' ? el('div', 'ask', el('strong', '', bus ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
@@ -381,10 +404,22 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       list.prepend(el('li', 'more', btn(tr`Ver las ${past} paradas anteriores`, () => { all = true; draw(); })));
     }
     const keep = document.activeElement?.closest('#follow .path') ? [...box.querySelectorAll('.path button')].indexOf(document.activeElement) : -1;
-    box.replaceChildren(
+    const full = big && !missed; // perdido el transbordo, el recorrido del mapa ya no vale
+    sheet.replaceChildren(...[
       el('div', 'top', el('div', '', el('h1', 'clamp', tr`Hacia ${headed()}`), missed ? null : el('div', 'muted', tr`Llegas a las ${hour(est.at(-1).arr)}`)), btn(tr`Terminar`, end, 'main finish')),
-      card, list,
-      el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`));
+      card,
+      full ? btn(steps ? tr`Ocultar las paradas` : tr`Ver todas las paradas`, () => { steps = !steps; draw(); }, 'quiet allStops') : null,
+      list,
+      el('p', 'muted', tr`Deja la app abierta durante el viaje. Funciona aunque te quedes sin internet.`)].filter(Boolean));
+    if (sheet.parentNode !== box) box.replaceChildren(map.host, sheet);
+    box.classList.toggle('big', full);
+    box.classList.toggle('steps', full && steps);
+    document.body.classList.toggle('mapOpen', full);
+    map.show(!missed);
+    if (!missed) {
+      map.resize(full, full ? sheet.offsetHeight : 0);
+      map.update({ nodes, p, here: sure ? fix : null, label, door, access: !!trip.access, left: (i, m) => { if (far?.i !== i || far.m !== m) { far = { i, m }; draw(); } } });
+    }
     if (keep >= 0) box.querySelectorAll('.path button')[keep]?.focus({ preventScroll: true });
   }
   const colors = new Map();
@@ -400,6 +435,8 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     /** `goal`, `mode` y `via`: destino, medio y transbordo preferido, por si hay que buscar otra combinación. */
     start(nodes, to, access = false, { goal, mode, via } = {}) {
       halt();
+      map.stop();
+      far = null;
       trip = { nodes, to, access, goal, mode, via, anchor: { i: 0, f: 0, at: Date.now() }, by: 'time' };
       fix = null;
       warned = -1;
@@ -411,7 +448,16 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       location.hash = '#/viaje';
     },
     /** Al ir a otra sección el trayecto sigue, pero la pantalla ya puede apagarse. */
-    leave: () => sleep(),
-    show() { if (!trip) { location.replace('#/ir'); return; } run(); awake(); draw(); },
+    leave: () => { sleep(); document.body.classList.remove('mapOpen'); },
+    /** `full`: con el mapa a pantalla completa. */
+    show(full = false) {
+      if (!trip) { location.replace('#/ir'); return; }
+      if (!full) pushed = false;
+      if (big !== full) { steps = false; scrollTo(0, 0); }
+      big = full;
+      run();
+      awake();
+      draw();
+    },
   };
 }
