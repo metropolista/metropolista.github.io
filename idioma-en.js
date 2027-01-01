@@ -543,5 +543,7 @@ window.IDIOMA.texts = {
   "Trayectos con tu transbordo preferido aparecerán primero, y los demás debajo.": "Trips with your preferred change will appear first, with the rest below.",
   "En este trayecto no hay transbordos de metro para elegir.": "This trip has no metro changes to choose from.",
   "No se han podido buscar los transbordos. Vuelve a intentarlo con conexión.": "Could not look up the changes. Try again when you are online.",
-  "Entre {} y {}": "Between {} and {}"
+  "Entre {} y {}": "Between {} and {}",
+  "Después, por {}, sal a las {}": "Then, via {}, leave at {}",
+  "Después, por {}, sale a las {}": "Then, via {}, departs at {}"
 };

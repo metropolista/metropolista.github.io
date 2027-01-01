@@ -389,13 +389,13 @@ function usualCard(r, run) {
       pass.dataset.zone = text && zoneOf(p, zones).replace('A o B', 'A');
     });
     const { date, minute } = valenciaNow();
-    const later = await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
-    if (run !== usualRun) return;
     const now = exit(p);
-    const mine = preferred([p, ...later], r.u.via); // si este cumple la preferencia, los siguientes también
-    const next = (mine.has(p) ? later.filter((x) => mine.has(x)) : later).map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
+    const mine = preferred(plans, r.u.via); // si este cumple la preferencia, los siguientes también, y son los mismos que salen al abrir el trayecto
+    const later = mine.has(p) ? plans.filter((x) => mine.has(x)).sort((a, b) => exit(a).m - exit(b).m) : await planLater(from, to, { date, minute }, trip.mode).catch(() => []);
+    if (run !== usualRun) return;
+    const next = later.map(exit).filter((x, i, all) => x.m > now.m + 2 && x.time !== all[i - 1]?.time).slice(0, 3);
     const times = new Intl.ListFormat(locale, { type: 'disjunction' }).format(next.map((x) => x.time));
-    if (next.length) then.textContent = next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
+    if (next.length) then.textContent = mine.has(p) ? (next.some((x) => x.walk) ? tr`Después, por ${stationName(r.u.via)}, sal a las ${times}` : tr`Después, por ${stationName(r.u.via)}, sale a las ${times}`) : next.some((x) => x.walk) ? tr`Después, sal a las ${times}` : tr`Después sale a las ${times}`;
   };
   return { node: el('article', 'card usualCard', open, btn('⇅', () => flipUsual(r), 'flip', tr`Cambiar el sentido: de ${nameOf(to)} a ${nameOf(from)}`), usualStar(r), pass), fill };
 }
@@ -902,7 +902,7 @@ async function findPlans(from, to, mode, onPart) {
   const place = (plan) => (hasPlace ? plan() : Promise.reject(new Error('Sin coordenadas')));
   const got = [[], [], []];
   const via = viaOf(from, to);
-  const join = () => preferredFirst(prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')], via), via, 5);
+  const join = () => preferredFirst(prune([...got[0], ...got[1], ...got[2].filter((p) => p.kind === 'mixed')], via), via, via ? 7 : 5); // con transbordo preferido caben también las horas de la tarjeta
   const [metro, bus, mixed] = await Promise.allSettled([
     mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline(), via })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
     // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario. También si la persona ha cambiado su paso al andar: la EMT usa el suyo.

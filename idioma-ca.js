@@ -543,5 +543,7 @@ window.IDIOMA.texts = {
   "Trayectos con tu transbordo preferido aparecerán primero, y los demás debajo.": "Els trajectes amb el teu transbord preferit apareixeran primer, i els altres davall.",
   "En este trayecto no hay transbordos de metro para elegir.": "En este trajecte no hi ha transbords de metro per a triar.",
   "No se han podido buscar los transbordos. Vuelve a intentarlo con conexión.": "No s’han pogut buscar els transbords. Torna a intentar-ho amb connexió.",
-  "Entre {} y {}": "Entre {} i {}"
+  "Entre {} y {}": "Entre {} i {}",
+  "Después, por {}, sal a las {}": "Després, per {}, ix a les {}",
+  "Después, por {}, sale a las {}": "Després, per {}, ix a les {}"
 };

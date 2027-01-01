@@ -310,7 +310,9 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
     for (let i = found.length; i--;) if (found[i].arrive > arriveBy + later) found.splice(i, 1);
   }
   // Qué hay si se deja salir el primero, y el siguiente.
-  for (let n = 0, t; n < 3 && found.length && arriveBy == null && !only && !wanted; n++) {
+  // Con un transbordo preferido se sigue hasta tener varios por ahí: si no, se quedaría el que sale antes para esperar el mismo segundo tren.
+  const enough = () => !hub || new Set(found.filter((p) => changesIn(p, hub)).map((p) => p.arrive)).size > 4;
+  for (let n = 0, t; (n < 3 || (n < 15 && !enough())) && found.length && arriveBy == null && !only && !wanted; n++) {
     t = Math.max(t ?? 0, n ? Math.max(...found.map(startOf)) : Math.min(...found.map(startOf))) + 1;
     found.push(...options(t));
   }
