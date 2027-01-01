@@ -52,7 +52,8 @@ class Page(html.parser.HTMLParser):
             self.keys.add(' '.join(data.split()))
 
 
-SAME = {'Metropolista', 'CartoCiudad', 'OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap', ', ©', 'github.com/metropolista/metropolista.github.io', '(IGN) y Photon'}
+SAME = {'Metropolista', 'CartoCiudad', 'OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap', ', ©', 'github.com/metropolista/metropolista.github.io', 'Ajuntament de València – Dades Obertes', 'CC BY 4.0', 'scne.es', 'Metrovalencia',
+        ', © Ferrocarrils de la Generalitat Valenciana.', 'EMT València', 'Photon', 'ODbL', 'MapLibre GL JS,', 'Righteous,', 'SIL Open Font License 1.1'}
 used = set()
 for f in ROOT.glob('*.js'):
     used |= set(from_code(f.read_text('utf-8')))
