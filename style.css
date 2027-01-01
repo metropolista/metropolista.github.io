@@ -325,3 +325,5 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 .onward{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.onward h3{margin:0;font-size:1rem}.onward p{margin:0}
 .onwardPick .main{width:100%;margin-top:10px}.onwardRow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left}.onwardRow>span:first-child{min-width:0}.onwardRow small{display:block}.onwardRow .chain{flex:none;margin:0}
 .now .quiet{text-align:left;text-decoration:underline}
+.prefs .tell{flex:none}.feedback>*{flex:none}.feedback{overflow-y:auto}.feedback p{margin:0}.feedback p:empty{display:none}
+textarea{display:block;width:100%;font:inherit;color:inherit;background:var(--field);border:1px solid var(--fieldline);border-radius:10px;padding:12px;resize:vertical}
