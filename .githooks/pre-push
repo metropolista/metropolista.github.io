@@ -5,3 +5,5 @@ while read -r _ sha _ _; do
   [ "$sha" = "$zero" ] && continue
   python3 "$(git rev-parse --show-toplevel)/scripts/revisar.py" "$sha" --not --remotes="$1" || exit 1
 done
+# La misma comprobación que GitHub: si falta una traducción, mejor saberlo aquí que por un correo de fallo.
+python3 "$(git rev-parse --show-toplevel)/scripts/idiomas.py" || exit 1
