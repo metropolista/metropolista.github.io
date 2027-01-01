@@ -7,6 +7,7 @@ const API = 'https://api.softoursistemas.com/metrobus/estimacion/ocupacion/';
 const KEEP = 15000; // ms: varias búsquedas a la vez comparten la respuesta
 const EARLY = 15; // lo más que puede ir adelantado y retrasado para creer que es ese viaje
 const LATE = 60;
+const WAITING = 10; // lo más tarde que puede salir de la cabecera
 const LOOSE = 60; // sin saber el viaje, más allá de una hora solo es una suposición
 
 /** El directo llama «161A» a la línea que en el horario es «161». */
@@ -53,6 +54,8 @@ export function driftOf(bus, line, start, due, now, way, ids = [], here = 0) {
   const next = ids.indexOf(bus.next);
   if (next > here + (bus.minutes <= 1 ? 1 : 0)) return null; // parado en esta, ya da la siguiente
   const by = now + bus.minutes - due;
+  // En la cabecera, el que espera para salir lleva a veces el viaje de otro: si va muy tarde, mejor emparejarlo por la hora.
+  if ((next === 0 || next === 1) && by > WAITING) return null;
   return by >= -EARLY && by <= LATE ? by : null;
 }
 
