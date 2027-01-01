@@ -15,7 +15,7 @@ import { openOrder } from './order.js';
 import { openVia } from './transbordo.js';
 import { timetableBoard } from './board.js';
 import { busColor } from './colors.js';
-import { availableDays, inMinutes, lead, lateText, nightNote, valenciaNow, addDays, dayDiff, dayName, hhmm } from './timetable.js';
+import { availableDays, inMinutes, lead, driftText, nightNote, valenciaNow, addDays, dayDiff, dayName, hhmm } from './timetable.js';
 import { changeStations, planCombined, prune, rideStops } from './combine.js';
 import { planMetro, planBus, metres, walkMinutes } from './planner.js';
 import { closeOutside } from './dialog.js';
@@ -28,8 +28,9 @@ import { openSettings } from './ajustes.js';
 import { readLink } from './enlace.js';
 import { openImport } from './guardar.js';
 import { amounts, justRestored } from './copia.js';
-import { byRoad, KINDS, netsOf, trainsOn, visible } from './redes.js';
+import { byRoad, isBus, KINDS, metrobusOn, netsOf, trainsOn, visible } from './redes.js';
 import { trainDepartures } from './tren.js';
+import { metrobusDepartures } from './metrobus.js';
 import { locate, nearestFirst, onPosition, position, soon } from './ubicacion.js';
 import { matchPlaces, onPlaceChange, openPlace, placeChips, savedAt } from './lugares.js';
 
@@ -65,11 +66,12 @@ function badge(kind, line) {
     if (!byRoad(line)) b.insertAdjacentHTML('afterbegin', TRAIN);
     return b;
   }
+  if (kind === 'amb') return el('span', 'badge amb', line);
   const b = el('span', `badge ${kind === 'bus' ? 'bus' : `metro l${line}`}`, line);
   if (kind === 'bus') b.style.background = busColor(line);
   return b;
 }
-const describe = (s) => `${s.kind === 'metro' ? 'Metro' : s.kind === 'tren' ? tr`Cercanías` : tr`Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? tr`líneas` : tr`línea`} ${s.lines}` : ''}`;
+const describe = (s) => `${s.kind === 'metro' ? 'Metro' : s.kind === 'tren' ? tr`Cercanías` : s.kind === 'amb' ? tr`MetroBus, parada ${s.id}` : tr`Bus, parada ${s.id}`}${s.lines ? ` · ${/,/.test(s.lines) ? tr`líneas` : tr`línea`} ${s.lines}` : ''}`;
 const offline = () => navigator.onLine === false;
 const clock = (m) => {
   const t = Math.floor(valenciaSeconds() / 60) + m;
@@ -134,7 +136,7 @@ function board(stop, limit, corner) {
   boards.push(b);
   const box = el('div', '', list, status);
   b.busy = true;
-  const live = stop.kind === 'bus' ? () => fetchDepartures(stop) : stop.kind === 'tren' ? () => trainDepartures(stop.id) : LIVE_API ? () => fetchMetroLive(stop.id) : null;
+  const live = stop.kind === 'bus' ? () => fetchDepartures(stop) : stop.kind === 'tren' ? () => trainDepartures(stop.id) : stop.kind === 'amb' ? () => metrobusDepartures(stop.id) : LIVE_API ? () => fetchMetroLive(stop.id) : null;
   timetableBoard(stop, limit, badge, live, { get: () => lines[key(stop)], set: (list) => { if (list) lines[key(stop)] = list; else delete lines[key(stop)]; store(LINES_KEY, lines); } }).catch(() => null).then((t) => {
     b.busy = false;
     if (!boards.includes(b)) return;
@@ -653,10 +655,10 @@ function renderStop(kind, id) {
 function matches(text) {
   const q = norm(text);
   const words = q.split(/\s+/);
-  const score = (s) => (s.id === q && s.kind === 'bus' ? 0 : norm(s.name).startsWith(q) ? 1 : 2) + (s.kind === 'bus' ? 0.5 : 0);
+  const score = (s) => (s.id === q && isBus(s.kind) ? 0 : norm(s.name).startsWith(q) ? 1 : 2) + (s.kind === 'bus' ? 0.5 : s.kind === 'amb' ? 0.6 : 0);
   return stops.filter((s) => {
     const lines = norm(s.lines).split(/[^a-z0-9]+/);
-    return words.every((w) => norm(s.name).includes(w) || (s.kind === 'bus' && s.id === w) || lines.includes(w));
+    return words.every((w) => norm(s.name).includes(w) || (isBus(s.kind) && s.id === w) || lines.includes(w));
   }).sort((a, b) => score(a) - score(b) || a.name.localeCompare(b.name, 'es'));
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/></svg>';
@@ -887,7 +889,7 @@ function step(l, target0, i, legs, origin, access) {
     el('div', '', badge(l.mode, l.line), ` ${from} → ${to}`),
     l.dest ? el('div', 'toward', ...bold(tr`Destino ${mark(l.dest)}`)) : null, // lo que hay que buscar en el letrero
     l.mode === 'tren' && byRoad(l.line) ? el('div', 'toward', tr`En autobús, en lugar del tren`) : null,
-    el('div', 'muted', `${when}${l.live ? ` (${lateText(l.late) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}${l.platform ? ` · ${tr`vía ${l.platform}`}` : ''}`));
+    el('div', 'muted', `${when}${l.live ? ` (${driftText(l.late, l.mode) || tr`en directo`})` : ''} · ${l.min} min${l.stops ? `, ${l.stops} ${l.stops === 1 ? tr`parada` : tr`paradas`}` : ''}${l.stopId ? tr` · parada ${l.stopId}` : ''}${l.platform ? ` · ${tr`vía ${l.platform}`}` : ''}`));
 }
 function onFootMark(min) {
   const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -937,6 +939,17 @@ function openTrainTicket(mixed) {
   document.body.append(dialog);
   dialog.showModal();
 }
+/** Billete de un viaje con MetroBus. La zona tampoco se dice: no consta en sus datos. */
+function openBusTicket() {
+  const dialog = el('dialog', 'days run');
+  dialog.setAttribute('aria-label', tr`Billete para MetroBus`);
+  dialog.append(el('h2', '', tr`Billete para MetroBus`), el('p', '', tr`Con SUMA vale el mismo billete en MetroBus, metro, EMT y Cercanías. La TuiN y el sencillo de Metrovalencia no sirven en estos autobuses.`),
+    el('p', 'muted', tr`No sabemos en qué zona está cada parada de MetroBus: compruébalo al comprar.`), btn(tr`Qué billete necesitas`, () => { dialog.close(); location.hash = '#/tarjetas'; }), btn(tr`Cerrar`, () => dialog.close()));
+  closeOutside(dialog);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function changesText(p) {
   const changes = changesAt(p, (l, side) => l[`${side}Name`] || stationName(l[side]));
   if (!changes.length) return el('span', 'muted', tr`Sin transbordo`);
@@ -962,6 +975,7 @@ function waySteps(p) {
 /** Billete que hace falta, en corto; vacío si no se sabe. En el bus no valen los de Metrovalencia, y SUMA sirve para todo. */
 function ticketText(p) {
   const uses = (mode) => p.legs.some((l) => l.mode === mode);
+  if (uses('amb')) return p.legs.every((l) => ['amb', 'walk'].includes(l.mode)) ? tr`Billete SUMA o de MetroBus` : tr`Billete SUMA`;
   if (uses('tren')) return uses('metro') || uses('bus') ? tr`Billete SUMA` : tr`Billete SUMA o de Renfe`;
   const zone = zones && zoneOf(p, zones);
   if (!zone) return '';
@@ -981,7 +995,8 @@ function planCard(p, target = trip.to, origin = trip.from, at = undefined) {
   if (last.mode === 'walk') chain.lastChild.before('→', onFootMark(last.min));
   const zone = zones && zoneOf(p, zones);
   if (zone) chain.append(btn(tr`Zona ${zoneName(zone)}`, () => openZone(zone, rides), 'zone', tr`Billete de zona ${zoneName(zone)}: ver por qué`));
-  if (rides.some((l) => l.mode === 'tren')) { const mixed = rides.some((l) => l.mode !== 'tren'); chain.append(btn(mixed ? 'SUMA' : tr`Billete`, () => openTrainTicket(mixed), 'zone', tr`Billete para Cercanías`)); }
+  if (rides.some((l) => l.mode === 'amb')) chain.append(btn('SUMA', openBusTicket, 'zone', tr`Billete para MetroBus`));
+  else if (rides.some((l) => l.mode === 'tren')) { const mixed = rides.some((l) => l.mode !== 'tren'); chain.append(btn(mixed ? 'SUMA' : tr`Billete`, () => openTrainTicket(mixed), 'zone', tr`Billete para Cercanías`)); }
   const warnings = el('div', 'notices');
   planNotices(warnings, p, at, later);
   return el('article', 'card',
@@ -994,7 +1009,7 @@ async function startTrip(b, p, from, to) {
   try {
     const rides = await Promise.all(p.legs.filter((l) => l.mode !== 'walk').map((l) => rideStops(l, stops)));
     const uses = (m) => p.legs.some((l) => l.mode === m);
-    const mode = p.access ? 'access' : uses('bus') && trip.mode !== 'bus' ? 'both' : uses('tren') && trip.mode !== 'both' ? 'rail' : trip.mode;
+    const mode = p.access ? 'access' : (uses('bus') || uses('amb')) && trip.mode !== 'bus' ? 'both' : uses('tren') && trip.mode !== 'both' ? 'rail' : trip.mode;
     follow.start(buildNodes(p, from, to, rides), to.name, p.access, { goal: { kind: to.kind, id: to.id, name: to.name, lat: to.lat, lon: to.lon }, mode, via: viaOf(from, to) });
   } catch { b.textContent = tr`No se ha podido iniciar. Reintentar`; }
   b.disabled = false;
@@ -1032,9 +1047,9 @@ async function findPlans(from, to, mode, onPart) {
     mode === 'bus' ? [] : place(() => planCombined(from, to, stops, ['metro'], { live: !offline(), via })).catch((e) => { if (offline()) throw e; return []; }).then((p) => (p.length || offline() ? p : planMetro(from, to, stops))),
     // Si el planificador de la EMT no responde o no encuentra nada, se calcula con su horario. También si la persona ha cambiado su paso al andar: la EMT usa el suyo.
     ['metro', 'rail'].includes(mode) ? [] : place(() => (offline() || changed(['pace']) ? Promise.resolve([]) : planBus(from, to)).catch(() => []).then((p) => (p.length ? p : planCombined(from, to, stops, ['bus'])))),
-    mode === 'both' || mode === 'rail' ? place(() => planCombined(from, to, stops, netsOf(mode), { live: !offline(), via })) : [],
+    mode === 'both' || mode === 'rail' || (mode === 'bus' && metrobusOn()) ? place(() => planCombined(from, to, stops, netsOf(mode), { live: !offline(), via })) : [],
   ].map(async (p, i) => { got[i] = await p; if (got[i].length) onPart?.(join()); }));
-  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && (mode === 'rail' ? tr`metro con tren` : trainsOn() ? tr`metro, bus y tren` : tr`metro con bus`)].filter(Boolean);
+  const failed = [metro.status === 'rejected' && 'metro', bus.status === 'rejected' && 'bus', mixed.status === 'rejected' && (mode === 'rail' ? tr`metro con tren` : mode === 'bus' ? 'MetroBus' : trainsOn() ? tr`metro, bus y tren` : tr`metro con bus`)].filter(Boolean);
   return { plans: join(), failed };
 }
 /** Para los favoritos: lo que haya a los 4 segundos o, si aún no hay nada, lo primero que llegue. */
@@ -1166,7 +1181,7 @@ async function onward({ from, to, mode, via, ...here }) {
     list: plans.map((plan) => {
       const rides = plan.legs.filter((l) => l.mode !== 'walk');
       const [main, under] = leaving(plan);
-      const late = lateText(rides[0].late);
+      const late = driftText(rides[0].late, rides[0].mode);
       return {
         plan, main, under: [under?.textContent, late].filter(Boolean).join(' · '), arrive: clock(plan.arrive), key: rides.map((l) => `${l.line}${l.time}`).join(),
         chain: () => el('span', 'chain', ...rides.map((l) => badge(l.mode, l.line))),

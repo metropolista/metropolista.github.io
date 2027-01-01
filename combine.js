@@ -1,18 +1,20 @@
-// Combina metro, bus y Cercanías con todos los viajes del día (horarios/<red>/viajes-<tipo de día>.json, de scripts/horarios.py).
+// Combina metro, bus, MetroBus y Cercanías con todos los viajes del día (horarios/<red>/viajes-<tipo de día>.json, de scripts/horarios.py).
 // Es el algoritmo RAPTOR: en cada vuelta se permite un viaje más y se guarda la hora más temprana de llegada a cada parada.
 import { tripsOf, mergeLive, valenciaNow, addDays, hhmm } from './timetable.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from './sources.js';
 import { metres, walkTo } from './planner.js';
 import { times } from './tiempos.js';
 import { liveOf, trainsNow } from './tren.js';
+import { busesAt, driftOf } from './metrobus.js';
+import { isBus, optional } from './redes.js';
 import { walks, gate, underground, trainChange, changeMinutes, changeCost, burden, effort, preferred } from './cambios.js';
 import { tr } from './i18n.js';
 
 const MAX_RIDES = 3;
-const MAX_WALK = { metro: 1500, bus: 800, tren: 2000 }; // metros hasta la primera parada y desde la última
+const MAX_WALK = { metro: 1500, bus: 800, amb: 800, tren: 2000 }; // metros hasta la primera parada y desde la última
 const MAX_CHANGE = 350; // metros entre paradas al cambiar
 const TRAIN_CHANGE = 600; // entre un metro y un tren: la Estació del Nord tiene el metro repartido alrededor
-const slack = (net) => (net === 'bus' ? times.toBus : times.toMetro); // minutos de margen para subir tras un cambio
+const slack = (net) => (isBus(net) ? times.toBus : times.toMetro); // minutos de margen para subir tras un cambio
 
 /** Viajes de ayer (de madrugada), hoy y mañana (de noche), con los minutos contados desde las 00:00 de hoy. */
 async function loadRoutes(nets, date, minute) {
@@ -20,22 +22,23 @@ async function loadRoutes(nets, date, minute) {
   const routes = new Map();
   await Promise.all(nets.flatMap((net) => shifts.map(async (shift) => {
     const day = addDays(date, shift);
-    const extra = net === 'tren' && nets.length > 1; // Renfe publica menos días: sin ella se busca con lo demás
+    const extra = optional(net) && nets.length > 1; // Renfe publica menos días: sin ella se busca con lo demás
     const data = await tripsOf(net, day).catch((e) => { if (extra) return null; throw e; });
     if (!data) {
       if (!shift && !extra) throw new Error('Día sin horario');
       return;
     }
-    for (const [line, dest, ids, shapes, starts, nums] of data.routes) {
-      const k = `${net}|${line}|${data.dest[dest]}|${ids.map((i) => data.stops[i])}`;
-      if (!routes.has(k)) routes.set(k, { net, line, dest: data.dest[dest], stops: ids.map((i) => `${net}:${data.stops[i]}`), trips: [] });
+    for (const [line, dest, ids, shapes, starts, extra] of data.routes) {
+      const [nums, limits] = [net === 'tren' && extra, net === 'amb' && extra]; // números de tren; paradas en las que solo se baja o se sube
+      const k = `${net}|${line}|${data.dest[dest]}|${ids.map((i) => data.stops[i])}|${limits || ''}`;
+      if (!routes.has(k)) routes.set(k, { net, line, dest: data.dest[dest], stops: ids.map((i) => `${net}:${data.stops[i]}`), limits, trips: [] });
       const r = routes.get(k);
       const cum = shapes.map((hops) => { let t = 0; return [0, ...hops.map((h) => (t += h))]; });
       let at = shift * 1440;
       for (let i = 0; i < starts.length; i += 2) {
         at += starts[i];
         const times = cum[starts[i + 1]];
-        if (at + times.at(-1) >= minute - 25 && at < minute + 390) r.trips.push({ at, times, ...(nums && { num: nums[i / 2], day, shift }) });
+        if (at + times.at(-1) >= minute - 25 && at < minute + 390) r.trips.push({ at, times, ...(nums && { num: nums[i / 2] }), day, shift });
       }
     }
   })));
@@ -56,7 +59,7 @@ function network(routes, stops) {
   const changes = (k) => {
     if (!around.has(k)) {
       const known = new Map(walks().flatMap(([a, b, w]) => [[a, b, w], [b, a, w]]).filter(([a, b]) => k === `metro:${a}` && serving.has(`metro:${b}`)).map(([, b, w]) => [`metro:${b}`, w]));
-      around.set(k, byKey.has(k) ? [...near(byKey.get(k), k.startsWith('tren') ? { metro: TRAIN_CHANGE, bus: MAX_CHANGE, tren: 0 } : k.startsWith('metro') ? { metro: MAX_CHANGE, bus: MAX_CHANGE, tren: TRAIN_CHANGE } : MAX_CHANGE).filter(([o]) => o !== k && !known.has(o)), ...known] : []);
+      around.set(k, byKey.has(k) ? [...near(byKey.get(k), k.startsWith('tren') ? { metro: TRAIN_CHANGE, bus: MAX_CHANGE, amb: MAX_CHANGE, tren: 0 } : k.startsWith('metro') ? { metro: MAX_CHANGE, bus: MAX_CHANGE, amb: MAX_CHANGE, tren: TRAIN_CHANGE } : MAX_CHANGE).filter(([o]) => o !== k && !known.has(o)), ...known] : []);
     }
     return around.get(k);
   };
@@ -93,7 +96,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
       let from = null;
       for (let i = first; i < r.stops.length; i++) {
         const k = r.stops[i];
-        if (trip) {
+        if (trip && !(r.limits?.[i] & 2)) {
           const t = trip.at + trip.times[i];
           if (t < (best.get(k) ?? Infinity) && t < goal) {
             best.set(k, t);
@@ -101,7 +104,7 @@ export function search(net, access, egress, start, { calm = false, inside = fals
           }
         }
         const label = marked.get(k);
-        if (!label) continue;
+        if (!label || r.limits?.[i] & 1) continue;
         if (label.leg && (ban?.has(k) || (only && !only.has(k)))) continue;
         const ready = label.t + (label.leg ? margin(r, k, label.walk, label.leg.r) : 0) + (label.walk ? inOut(r, k) : 0) + (label.board?.(r, i) ?? 0);
         let next = null;
@@ -214,8 +217,19 @@ function metroLive(id) {
   return Promise.race([asked.get(id).p, new Promise((_, no) => { setTimeout(no, 6000, new Error('Sin respuesta')); })]);
 }
 /** La misma red con los retrasos que hay ahora en esas estaciones de metro: así cuentan también para el segundo tren. */
-async function withLive(net, keys, { date, minute }, trains) {
+async function withLive(net, keys, { date, minute }, trains, buses = []) {
   const late = new Map();
+  // MetroBus: cada parada dice qué viajes llegan. Un mismo autobús puede salir en varias; vale la primera.
+  await Promise.all(buses.map(async (k) => {
+    const live = await Promise.race([busesAt(k.slice(4)).catch(() => []), new Promise((ok) => { setTimeout(ok, 6000, []); })]);
+    for (const [r, i] of live.length ? net.serving.get(k) ?? [] : []) {
+      late.set(r, (late.get(r) ?? r.trips).map((x) => {
+        if (x.live) return x;
+        const by = live.map((b) => driftOf(b, r.line, (x.at - x.shift * 1440) % 1440, x.at + x.times[i], minute)).find((d) => d != null);
+        return by == null ? x : { ...x, at: x.at + by, late: by, live: true };
+      }));
+    }
+  }));
   const known = trains ? (await Promise.race([trainsNow().catch(() => null), new Promise((ok) => { setTimeout(ok, 6000, null); })]))?.trains : null;
   if (known) {
     for (const r of new Set([...net.serving.values()].flat().map(([r]) => r))) {
@@ -284,7 +298,7 @@ export async function planByStop(place, to, stops, from, nets) {
  * `here`: ya se está dentro de la parada `from`, a mitad de viaje: { wait: minutos que faltan para estar allí, line: línea de la que se viene o que se esperaba,
  * next: parada siguiente de la que se esperaba }. Lo que sale hacia `next` para en el mismo andén; para lo demás hay que cambiar.
  */
-export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus', 'tren'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null, here = null } = {}) {
+export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { now = valenciaNow(), live = true, liveNets = ['metro', 'bus', 'amb', 'tren'], arriveBy = null, access: only = null, wanted = 0, later = 0, via = null, here = null } = {}) {
   const { date, minute } = now;
   let net = await prepare(nets, date, minute, stops);
   const own = `${from.kind}:${from.id}`;
@@ -321,10 +335,12 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
     // Los trenes solo se consultan si alguno sale en los viajes.
     const trains = liveNets.includes('tren') && found.some((p) => p.rides.some((x) => x.r.net === 'tren'));
     const metro = liveNets.includes('metro') && nets.includes('metro');
-    if (live && LIVE_API && (metro || trains)) {
+    const starts = (kind) => found.flatMap((p) => p.rides.map((x) => x.r.stops[x.from])).filter((k) => k.startsWith(`${kind}:`));
+    const buses = liveNets.includes('amb') ? [...new Set(starts('amb'))].slice(0, 8) : [];
+    if (live && LIVE_API && (metro || trains || buses.length)) {
       const near = !metro ? [] : access.filter(([k]) => k.startsWith('metro')).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k]) => k);
-      const keys = new Set([...near, ...found.flatMap((p) => p.rides.map((x) => x.r.stops[x.from])).filter((k) => metro && k.startsWith('metro'))]);
-      net = await withLive(net, [...keys].slice(0, 8), now, trains);
+      const keys = new Set([...near, ...(metro ? starts('metro') : [])]);
+      net = await withLive(net, [...keys].slice(0, 8), now, trains, buses);
       if (net.late.size) found.splice(0, found.length, ...options(soonest));
     }
   }
@@ -374,7 +390,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       }
     }
     const legs = [];
-    const walk = (min, k) => { if (min) legs.push({ mode: 'walk', min, toName: k ? k.startsWith('bus') ? tr`la parada ${name(k)}` : name(k).includes('Estació') ? name(k) : tr`la estación ${name(k)}` : to.name }); };
+    const walk = (min, k) => { if (min) legs.push({ mode: 'walk', min, toName: k ? k.startsWith('bus') || k.startsWith('amb') ? tr`la parada ${name(k)}` : name(k).includes('Estació') ? name(k) : tr`la estación ${name(k)}` : to.name }); };
     walk(p.access, rides[0].r.stops[rides[0].from]);
     let follows = false; // el tren siguiente para en la misma vía
     rides.forEach((x, i) => {
@@ -382,7 +398,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       const [a, b] = [x.r.stops[x.from], x.r.stops[x.to]];
       legs.push({
         mode: x.r.net, line: x.r.line, dest: x.r.dest, fromName: name(a), toName: name(b), fromId: a.split(':')[1], toId: b.split(':')[1], dep: dep - minute, time: hhmm(dep),
-        live: !!x.trip.live || (!i && late != null), late: x.trip.late ?? (i ? 0 : late ?? 0), min: Math.max(1, leaves(x) - boards(x)), stops: x.to - x.from, same: follows, stopId: x.r.net === 'bus' ? a.split(':')[1] : undefined,
+        live: !!x.trip.live || (!i && late != null), late: x.trip.late ?? (i ? 0 : late ?? 0), min: Math.max(1, leaves(x) - boards(x)), stops: x.to - x.from, same: follows, stopId: isBus(x.r.net) ? a.split(':')[1] : undefined,
         ...(x.trip.platform?.stop === a.split(':')[1] && { platform: x.trip.platform.name }),
       });
       const next = rides[i + 1];

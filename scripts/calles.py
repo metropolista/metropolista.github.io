@@ -23,7 +23,7 @@ ACCESS = '["access"!~"^(no|private)$"]'
 def wanted():
     """Cuadros que tocan un círculo alrededor de alguna parada."""
     cells = set()
-    for net in ('metro', 'bus'):
+    for net in ('metro', 'bus', 'amb', 'tren'):
         for s in json.loads((ROOT / f'horarios/{net}/paradas.json').read_text('utf-8')):
             y, x = s[3] * 100, s[4] * 100
             dy, dx = AROUND / 1112, AROUND / 1112 / KX

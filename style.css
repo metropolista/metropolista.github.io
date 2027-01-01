@@ -42,7 +42,8 @@ input{width:100%;font:inherit;color:inherit;background:var(--field);border:1px s
 .metro.badge{border-radius:16px;padding:0 6px}.bus.badge{min-width:38px;height:26px;border-radius:7px;padding:0 7px}
 .tren.badge{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:48px;height:28px;border-radius:9px;padding:0 6px;white-space:nowrap;box-shadow:inset 0 0 0 1.5px #ffffff59}.tren.badge svg{width:13px;height:15px;flex:none}
 .tren.c1{background:#7ab3de;color:#111}.tren.c2{background:#f79529;color:#111}.tren.c3{background:#7a2780}.tren.c5{background:#018a27}.tren.c6{background:#0d3386}
-.dep .badge{justify-self:center}.dep:has(.tren){grid-template-columns:minmax(52px,auto) 1fr auto}
+.amb.badge{min-width:44px;height:26px;border-radius:7px;padding:0 6px;background:#ffcb05;color:#111}
+.dep .badge{justify-self:center}.dep:has(.tren,.amb){grid-template-columns:minmax(52px,auto) 1fr auto}
 .l1{background:#e4b73c;color:#111}.l2{background:#c7007d}.l3{background:#cf1020}.l4{background:#14549b}.l5{background:#007a51}.l6{background:#77609f}.l7{background:#dd8500;color:#111}.l8{background:#3ab5c0;color:#111}.l9{background:#b47f34;color:#111}.l10{background:#b6d467;color:#111}
 .dest{overflow-wrap:anywhere;min-width:0}
 .when{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -107,9 +108,9 @@ nav a{flex:auto;padding:12px 6px}
 #mapBy{margin:4px 2px 0;font-size:.6875rem;color:var(--muted)}#mapBy a{color:inherit}
 .me{width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid #fff;box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 30%,transparent)}
 .pin{display:flex;align-items:center;gap:4px;min-height:28px;padding:2px 8px 2px 4px;font-size:.75rem;font-weight:700;white-space:nowrap;background:var(--card);color:var(--ink);border-color:var(--violet);box-shadow:0 1px 4px #0006}
-.pin.tren{border-radius:9px;border-color:var(--train)}.ico.tren{color:var(--train)}.pin.metro{border-radius:14px}.pin.bus{border-radius:7px}
+.pin.tren{border-radius:9px;border-color:var(--train)}.ico.tren{color:var(--train)}.pin.metro{border-radius:14px}.pin.bus,.pin.amb{border-radius:7px}.pin.amb{border-color:#d9a900}.ico.amb{color:#ffcb05}:root[data-theme=light] .ico.amb{color:#a87b00}
 .pin.best{background:var(--accent);color:var(--onaccent);border-color:var(--accent);z-index:2;font-size:.875rem}
-.ico{flex:none;display:grid;place-items:center;color:var(--violet)}.ico.bus{color:var(--accent)}.ico svg{width:22px;height:22px}.pin .ico svg{width:17px;height:17px}.pin .ico.bus svg{width:22px}
+.ico{flex:none;display:grid;place-items:center;color:var(--violet)}.ico.bus{color:var(--accent)}.ico svg{width:22px;height:22px}.pin .ico svg{width:17px;height:17px}.pin .ico.bus svg,.pin .ico.amb svg{width:22px}
 .pin.best .ico{color:var(--onaccent)}
 #nearStops{list-style:none;margin:8px 0 0;padding:0 14px;background:var(--card);border:1px solid var(--line);border-radius:14px}#nearStops:empty{display:none}
 #nearStops li+li{border-top:1px solid var(--line)}

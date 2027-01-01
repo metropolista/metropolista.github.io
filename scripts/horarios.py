@@ -1,6 +1,6 @@
-"""Convierte los GTFS oficiales de Metrovalencia, la EMT y Renfe Cercanías en ficheros pequeños por parada.
+"""Convierte los GTFS de Metrovalencia, la EMT, MetroBus y Renfe Cercanías en ficheros pequeños por parada.
 
-Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip] [tren=fichero.zip]
+Uso: python3 scripts/horarios.py [metro=fichero.zip] [bus=fichero.zip] [amb=fichero.zip] [tren=fichero.zip]
 Sin argumentos los descarga todos. Si uno falla, conserva sus ficheros anteriores,
 actualiza los otros y termina con error: DOWN si solo es que no responde (contraste.py).
 """
@@ -16,6 +16,7 @@ OPENDATA = 'https://opendata.vlci.valencia.es/dataset/ab058cf8-ad3e-4d9c-ac89-0c
 FEEDS = {
     'metro': ('https://www.metrovalencia.es/google_transit_feed/google_transit.zip', 100),
     'bus': (OPENDATA, 800),
+    'amb': ('https://gateway.softoursistemas.com/auth/public/gtfs/atmv-publico/active', 800),  # MetroBus
     'tren': ('https://ssl.renfe.com/ftransit/Fichero_CER_FOMENTO/fomento_transit.zip', 50),
 }
 CORE = '40'  # núcleo de València en los códigos de Renfe, que publica toda España junta
@@ -58,10 +59,14 @@ def renfe(data):
             if row.split(b',', trip + 1)[trip].strip() in known:
                 times.append(dict(zip(head, (c.strip() for c in row.decode().split(',')))))
     used = {t['stop_id'] for t in times}
+    for t in trips.values():  # el autobús no va por la vía: sin trazado, sus paradas se unen en línea recta
+        if routes[t['route_id']]['route_type'] == '3':
+            t['shape_id'] = ''
+    drawn = {t.get('shape_id') for t in trips.values()}
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w') as small:
         for name, table in (('routes.txt', list(routes.values())), ('trips.txt', list(trips.values())), ('stop_times.txt', times),
-                            ('calendar.txt', [c for c in rows('calendar.txt') if c['service_id'] in services]), ('stops.txt', [s for s in rows('stops.txt') if s['stop_id'] in used])):
+                            ('calendar.txt', [c for c in rows('calendar.txt') if c['service_id'] in services]), ('stops.txt', [s for s in rows('stops.txt') if s['stop_id'] in used]), ('shapes.txt', [s for s in rows('shapes.txt') if s['shape_id'] in drawn])):
             if not table:
                 raise ValueError(f'Renfe: nada de València en {name}')
             text = io.StringIO()
@@ -108,15 +113,24 @@ def convert(net, data, min_stops):
     name = {i: s['stop_name'].strip() for i, s in stop_rows.items()}
 
     calls = collections.defaultdict(list)
+    limits = collections.defaultdict(list)  # MetroBus: paradas en las que solo se baja (1) o solo se sube (2)
     for s in rows('stop_times.txt'):
         h, m, _s = map(int, s['departure_time'].split(':'))
         calls[s['trip_id']].append((int(s['stop_sequence']), s['stop_id'], h * 60 + m))
+        if net == 'amb':
+            limits[s['trip_id']].append((int(s['stop_sequence']), (s['pickup_type'] == '1') + 2 * (s['drop_off_type'] == '1')))
+    limits = {trip: [x for _, x in sorted(list_)] for trip, list_ in limits.items()}
     by_service = collections.defaultdict(lambda: collections.defaultdict(set))
     for trip, stops in calls.items():
         stops.sort()
         t = trips[trip]
         end = name[stops[-1][1]] if net == 'metro' else t['trip_headsign'].strip() or name[stops[-1][1]]
-        for _, stop, at in stops[:-1]:  # en la última parada nadie sube
+        if net == 'amb':  # en muchas de la ciudad solo se baja: salen sin líneas, pero sirven para llegar
+            for _, stop, _at in stops:
+                by_service[stop]
+        for n, (_, stop, at) in enumerate(stops[:-1]):  # en la última parada nadie sube
+            if net == 'amb' and limits[trip][n] & 1:
+                continue
             by_service[stop][t['service_id']].add((line[t['route_id']], end, at))
 
     if today not in days or len(by_service) < min_stops:
@@ -127,7 +141,7 @@ def convert(net, data, min_stops):
     content = collections.defaultdict(list)
     for trip, stops in calls.items():
         t = trips[trip]
-        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops], *([train(trip)] if net == 'tren' else [])))
+        content[t['service_id']].append((line[t['route_id']], t['trip_headsign'].strip(), [s[1:] for s in stops], *([train(trip)] if net == 'tren' else [limits[trip]] if net == 'amb' else [])))
     kinds = {}
     for s in dict.fromkeys(days[d] for d in sorted(days)):
         runs = sorted(json.dumps(r, ensure_ascii=False) for service in s for r in content[service])
@@ -166,21 +180,22 @@ def convert(net, data, min_stops):
         shown = {i: f'{n} (Cercanías)' if n in metro else n for i, n in name.items()}
     dump(out / 'paradas.json', [[i, shown[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
                                  round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([extra[i]] if extra else [])] for i, s in sorted(by_service.items())])
-    journeys(out, kinds, calls, trips, line, name, net)
     tracks(out, {(line[trips[t]['route_id']], trips[t]['shape_id']) for t in calls if (trips[t].get('shape_id') or '').strip()}, rows('shapes.txt') if 'shapes.txt' in z.namelist() else ())
-    if net != 'tren':
+    journeys(out, kinds, calls, trips, line, name, net, limits)
+    if net in ('metro', 'bus'):
         special(out)
     print(f'{net}: {len(days)} días ({min(days)} a {max(days)}), {len(kinds)} tipos de día, {len(by_service)} paradas')
     if max(days) < today + datetime.timedelta(4):
         raise ValueError(f'el horario publicado acaba el {max(days)}')
 
 
-def journeys(out, kinds, calls, trips, line, name, net):
+def journeys(out, kinds, calls, trips, line, name, net, limits):
     """Todos los viajes de cada tipo de día, para combinar metro y bus.
 
     { stops: [ids], dest: [nombres], routes: [[línea, destino, [paradas], [recorridos], [viajes]], ...] }
     recorrido: minutos entre paradas; viaje: hora de salida (diferencia con la anterior), recorrido.
     En Cercanías cada ruta lleva además los números de sus trenes, en el mismo orden que los viajes.
+    En MetroBus, lo que se puede hacer en cada parada: 0, subir y bajar; 1, solo bajar; 2, solo subir; 3, nada.
     """
     by_service = collections.defaultdict(list)
     for trip in calls:
@@ -193,21 +208,21 @@ def journeys(out, kinds, calls, trips, line, name, net):
                 end = name[run[-1][1]] if net == 'metro' else trips[trip]['trip_headsign'].strip() or name[run[-1][1]]
                 ids = tuple(stops.setdefault(s, len(stops)) for _, s, _ in run)
                 times = [t for _, _, t in run]
-                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids].add((times[0], tuple(b - a for a, b in zip(times, times[1:])), *([train(trip)] if net == 'tren' else [])))
+                routes[line[trips[trip]['route_id']], dest.setdefault(end, len(dest)), ids, tuple(limits.get(trip, ()))].add((times[0], tuple(b - a for a, b in zip(times, times[1:])), *([train(trip)] if net == 'tren' else [])))
         packed = []
-        for (l, d, ids), runs in sorted(routes.items()):
+        for (l, d, ids, limit), runs in sorted(routes.items()):
             shapes, list_, before = {}, [], 0
             for start, hops, *_ in sorted(runs):
                 list_ += [start - before, shapes.setdefault(hops, len(shapes))]
                 before = start
-            packed.append([l, d, ids, list(shapes), list_, *([[r[2] for r in sorted(runs)]] if net == 'tren' else [])])
+            packed.append([l, d, ids, list(shapes), list_, *([[r[2] for r in sorted(runs)]] if net == 'tren' else [limit] if net == 'amb' else [])])
         dump(out / f'viajes-{i}.json', {'stops': list(stops), 'dest': list(dest), 'routes': packed})
 
 
 def tracks(out, used, rows):
     """Por dónde va cada línea, para dibujarla, con recorridos en enteros de 0,00001 grados (un punto y diferencias).
 
-    trazado-LÍNEA.json en el bus. En el metro, trazado.json con todos: faltan trozos en algunas líneas que están en otras.
+    trazado-LÍNEA.json en el bus y el tren. En el metro, trazado.json con todos: faltan trozos en algunas líneas que están en otras.
     """
     points = collections.defaultdict(list)
     for r in rows:

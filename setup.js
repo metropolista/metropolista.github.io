@@ -4,7 +4,7 @@ import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
 import { nameOf } from './calles.js';
 
-const LIMITS = { metro: { first: 3, more: 4, max: 2000 }, bus: { first: 4, more: 6, max: 800 }, tren: { first: 1, more: 2, max: 3000 } };
+const LIMITS = { metro: { first: 3, more: 4, max: 2000 }, bus: { first: 4, more: 6, max: 800 }, amb: { first: 2, more: 6, max: 800 }, tren: { first: 1, more: 2, max: 3000 } };
 
 const el = (tag, cls, ...kids) => {
   const n = document.createElement(tag);
@@ -52,8 +52,8 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
   }
   function group(kind) {
     const { first, more, max } = LIMITS[kind];
-    const near = stops.filter((s) => s.kind === kind && Number.isFinite(s.lat)).map((s) => ({ s, m: metres(at, s) })).filter((x) => x.m <= max).sort((a, b) => a.m - b.m);
-    if (kind === 'tren' && !near.length) return null; // en casi toda la ciudad no hay: sobra decirlo
+    const near = stops.filter((s) => s.kind === kind && s.lines && Number.isFinite(s.lat)).map((s) => ({ s, m: metres(at, s) })).filter((x) => x.m <= max).sort((a, b) => a.m - b.m);
+    if (['tren', 'amb'].includes(kind) && !near.length) return null; // en muchos sitios no hay: sobra decirlo
     const list = el('ul');
     let shown = 0;
     const next = button(tr`Ver más`, 'more', () => add(more));
@@ -63,9 +63,9 @@ export function openSetup({ stops, favs, describe, onSave, at = null, proposed =
       next.hidden = shown >= near.length;
     };
     add(first);
-    return el('div', '', el('h3', '', { metro: 'Metro', bus: 'Bus', tren: tr`Cercanías` }[kind]), near.length ? list : el('p', 'muted', kind === 'metro' ? tr`No hay metro cerca.` : tr`No hay bus cerca.`), next);
+    return el('div', '', el('h3', '', { metro: 'Metro', bus: 'Bus', amb: 'MetroBus', tren: tr`Cercanías` }[kind]), near.length ? list : el('p', 'muted', kind === 'metro' ? tr`No hay metro cerca.` : tr`No hay bus cerca.`), next);
   }
-  if (at) places.append(...[group('metro'), group('bus'), group('tren')].filter(Boolean));
+  if (at) places.append(...[group('metro'), group('bus'), group('amb'), group('tren')].filter(Boolean));
   if (proposed.length) places.append(el('section', '', el('ul', '', ...proposed.map((s) => option(s)))));
   count();
   dialog.append(title, places, el('div', 'actions', save, button(tr`Cancelar`, '', () => dialog.close())));

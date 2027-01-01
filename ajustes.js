@@ -5,7 +5,7 @@ import { placesSection } from './lugares.js';
 import { locationOff, setLocation, setOrder, useLocation, wantsNearest } from './ubicacion.js';
 import { mapApp, mapApps } from './maps.js';
 import { showBikes } from './bicis.js';
-import { setTrains, trainsOn } from './redes.js';
+import { metrobusOn, setMetrobus, setTrains, trainsOn } from './redes.js';
 import { changed } from './tiempos.js';
 import { openFeedback } from './comentarios.js';
 import { openTimes } from './tiempos-ventana.js';
@@ -60,6 +60,13 @@ const options = () => [
     values: [['si', tr`Sí`], ['no', tr`No`]],
     current: shown() ? 'si' : 'no',
     pick: (value) => { save('accesibilidad', value); dispatchEvent(new Event('hashchange')); }, // vuelve a pintar lo que se ve
+  },
+  {
+    title: tr`Autobuses de MetroBus`,
+    values: [['si', tr`Sí`], ['no', tr`No`]],
+    current: metrobusOn() ? 'si' : 'no',
+    note: metrobusOn() ? tr`Los amarillos, que unen València con los pueblos de alrededor. En las paradas, los trayectos y «Cerca de mí».` : tr`Tus paradas y trayectos de MetroBus no se borran: vuelven al activarlo.`,
+    pick: (value) => { setMetrobus(value === 'si'); location.reload(); },
   },
   {
     title: tr`Trenes de Cercanías`,

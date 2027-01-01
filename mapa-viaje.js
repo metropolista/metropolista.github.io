@@ -194,7 +194,7 @@ export function createTripMap({ el, btn, badge, colorOf, open, close }) {
       const list = nodes.slice(l.a, l.b + 1);
       if (!list.every(placed)) return { ...l, points: [] };
       const metro = l.mode === 'metro';
-      const packed = await json(metro ? 'horarios/metro/trazado.json' : `horarios/bus/trazado-${l.line}.json`).catch(() => []);
+      const packed = await json(metro ? 'horarios/metro/trazado.json' : `horarios/${l.mode}/trazado-${encodeURIComponent(l.line)}.json`).catch(() => []);
       const shapes = packed.map((s) => unpack(s).map(([y, x]) => ({ lat: y / 1e5, lon: x / 1e5 })));
       return { ...l, ...ridePath(metro ? [...shapes, ...shapes.map((s) => [...s].reverse())] : shapes, list) }; // el metro va y vuelve por la misma vía
     }));

@@ -1,5 +1,6 @@
 // Seguimiento de un trayecto en marcha. Todo lo que necesita se guarda al empezar, así que funciona sin internet.
 // La posición sale del GPS o de la red si es precisa; si no, se estima con el horario desde el último dato seguro.
+import { isBus } from './redes.js';
 import { locationOff } from './ubicacion.js';
 import { metres } from './planner.js';
 import { doorOf, loadDoors } from './access.js';
@@ -267,7 +268,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       const wait = !p.f && now < est[p.i].dep;
       return {
         title: wait ? tr`Sal ${minutes(est[p.i].dep - now)}` : tr`Camina hasta ${label(goal)}`,
-        text: goal.edge ? goal.edge.mode === 'bus' ? tr`El bus sale a las ${hour(goal.dep)}` : goal.edge.mode === 'tren' ? tr`El tren sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
+        text: goal.edge ? isBus(goal.edge.mode) ? tr`El bus sale a las ${hour(goal.dep)}` : goal.edge.mode === 'tren' ? tr`El tren sale a las ${hour(goal.dep)}` : tr`El metro sale a las ${hour(goal.dep)}` : tr`Llegas a las ${hour(est[p.i + 1].arr)}`,
       };
     }
     if (!p.f && n.wait) return { title: tr`Espera en ${label(n)}`, ride: e, text: now > n.dep + MIN ? tr`Debía salir a las ${hour(n.dep)}` : tr`Sale ${minutes(est[p.i].dep - now)}` };
@@ -363,11 +364,11 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     const p = where(now, sure);
     const missed = st?.kind === 'missed';
     const lost = st && nodes[st.j];
-    const way3 = lost?.edge.mode; // metro, bus o tren
+    const way3 = lost?.edge.mode; // red del viaje perdido
     const h = !missed ? headline(p, est, now, sure) : {
       title: trip.lost === st.j
-        ? way3 === 'bus' ? tr`Has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Has perdido el tren de las ${hour(lost.dep)}` : tr`Has perdido el metro de las ${hour(lost.dep)}`
-        : way3 === 'bus' ? tr`Parece que has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Parece que has perdido el tren de las ${hour(lost.dep)}` : tr`Parece que has perdido el metro de las ${hour(lost.dep)}`,
+        ? isBus(way3) ? tr`Has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Has perdido el tren de las ${hour(lost.dep)}` : tr`Has perdido el metro de las ${hour(lost.dep)}`
+        : isBus(way3) ? tr`Parece que has perdido el bus de las ${hour(lost.dep)}` : way3 === 'tren' ? tr`Parece que has perdido el tren de las ${hour(lost.dep)}` : tr`Parece que has perdido el metro de las ${hour(lost.dep)}`,
     };
     const look = st && (missed || (st.kind === 'late' && (sure || next?.asked === st.j)));
     if (look) { const asked = next?.asked; search(st.j, est, now); next.asked = asked; } else if (st?.kind !== 'late') next = null;
@@ -381,7 +382,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
       missed ? null : el('div', 'nowText', h.ride ? badge(h.ride.mode, h.ride.line) : null, far && far.i === p.i ? el('strong', 'far', distance(far.m)) : null, el('span', '', h.ride?.dest ? tr`Destino ${h.ride.dest}. ${h.text}` : h.text)),
       way?.named ? el('div', 'nowText', el('strong', '', exitText(way))) : null,
       way?.shown ? el('div', 'walkLinks', mapsLink(p.i, true), exitBtn(way)) : !missed && nodes[p.i].edge?.mode === 'walk' ? mapsLink(p.i, true) : null,
-      st?.kind === 'ask' ? el('div', 'ask', el('strong', '', way3 === 'bus' ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : way3 === 'tren' ? tr`¿Has cogido el tren de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
+      st?.kind === 'ask' ? el('div', 'ask', el('strong', '', isBus(way3) ? tr`¿Has cogido el bus de las ${hour(lost.dep)} en ${label(lost)}?` : way3 === 'tren' ? tr`¿Has cogido el tren de las ${hour(lost.dep)} en ${label(lost)}?` : tr`¿Has cogido el metro de las ${hour(lost.dep)} en ${label(lost)}?`),
         el('div', 'actions', btn(tr`Sí`, () => took(st.j)), btn(tr`No, lo he perdido`, () => lose(st.j)))) : null,
       trust(now),
       late > 0 ? el('p', 'guess', el('strong', '', tr`Vas con retraso.`), tr` Puede que no llegues a la salida de las ${hour(nodes[late].dep)} en ${label(nodes[late])}.`) : null,

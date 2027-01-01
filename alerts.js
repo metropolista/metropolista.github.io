@@ -60,6 +60,7 @@ function readRenfe(notices) {
   });
 }
 ask.tren = async () => readRenfe((await trainsNow()).notices);
+ask.amb = async () => []; // MetroBus solo publica sus avisos en PDF
 const same = (a, b) => [a, b].map((s) => String(s).normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()).reduce((x, y) => x.includes(y) || y.includes(x));
 /** Un aviso de accesibilidad de una estación solo interesa a quien pasa por ella. */
 const elsewhere = (a, names) => !!a.station && !names.some((n) => n && same(n, a.station));

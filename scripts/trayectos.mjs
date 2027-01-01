@@ -6,6 +6,7 @@ import { valenciaNow } from '../timetable.js';
 import { changeState } from '../follow.js';
 import { parseNotices, parseTrains } from '../api/tren.mjs';
 import { liveOf } from '../tren.js';
+import { driftOf, mergeBuses, parseBuses } from '../metrobus.js';
 
 const root = new URL('../', import.meta.url);
 globalThis.fetch = async (path) => ({ ok: true, json: async () => JSON.parse(fs.readFileSync(new URL(path, root), 'utf8')) });
@@ -73,7 +74,7 @@ for (const [what, got, want] of [
   ['dice que lo ha cogido', kind(12, { i: 1, at: 12 }, 'gps', true, { took: 1 }), null],
 ]) if (got !== want) fail(what, got);
 // Cercanías: solo en tren, metro y tren, y un viaje de metro que no debe cambiar por tener trenes.
-const every = ['metro', 'bus', 'tren'].flatMap((kind) => JSON.parse(fs.readFileSync(new URL(`horarios/${kind}/paradas.json`, root), 'utf8')).map(([id, name, , lat, lon]) => ({ kind, id, name, lat, lon })));
+const every = ['metro', 'bus', 'amb', 'tren'].flatMap((kind) => JSON.parse(fs.readFileSync(new URL(`horarios/${kind}/paradas.json`, root), 'utf8')).map(([id, name, , lat, lon]) => ({ kind, id, name, lat, lon })));
 const rail = (id) => every.find((s) => s.kind === 'tren' && s.id === id);
 for (const [a, b, nets, modes] of [[rail('64200'), rail('65200'), ['metro', 'tren'], 'tren'], [at('Patraix'), rail('64200'), ['metro', 'tren'], 'metro,tren'], [rail('69110'), at('Facultats - Manuel Broseta'), ['metro', 'bus', 'tren'], 'tren'], [at('Patraix'), at('Marítim'), ['metro', 'bus', 'tren'], 'metro']]) for (const minute of [600, 1020]) {
   const plans = await planCombined(a, b, every, nets, { now: { date, minute }, live: false });
@@ -93,5 +94,32 @@ if (others.length || late?.num !== '24334' || late.date !== '2027-01-01' || late
 if (liveOf(late, ['65000', '65002', '65003'], 1420, [0, 8, 20])?.late !== 5 || liveOf(late, ['65000'], 1420, [0]) !== null || !liveOf(gone, [], 0, []).cancelled) fail('retraso de Cercanías');
 const news = (routeId, start) => ({ alert: { activePeriod: [{ start }], informedEntity: [{ routeId }], descriptionText: { translation: [{ text: 'Uno.' }, { text: 'Un.' }] } } });
 if (JSON.stringify(parseNotices({ entity: [news('40T0001C1', 999000), news('10T0001C1', 999000), news('40T0001C2', 1)] }, 10 ** 7)) !== '[]' || parseNotices({ entity: [news('40T0001C1', 999000)] }, 10 ** 6)[0]?.text.ca !== 'Un.') fail('avisos de Cercanías');
+// MetroBus: no se sube donde solo se baja, ni al revés, y el directo se reconoce por la hora de salida del viaje.
+const amb = (id) => every.find((s) => s.kind === 'amb' && s.id === id);
+{
+  const days = JSON.parse(fs.readFileSync(new URL('horarios/amb/dias.json', root), 'utf8')).days;
+  const day = Object.keys(days).find((d) => d >= date) ?? Object.keys(days).at(-1);
+  const data = JSON.parse(fs.readFileSync(new URL(`horarios/amb/viajes-${days[day]}.json`, root), 'utf8'));
+  const only = (bit) => { for (const [line, , ids, , , limits] of data.routes) { const i = limits.findIndex((x) => x & bit); if (i >= 0) return { line, id: data.stops[ids[i]] }; } return null; };
+  for (const [bit, side] of [[1, 'fromId'], [2, 'toId']]) {
+    const x = only(bit);
+    if (!x) { fail('MetroBus', 'sin paradas con límite'); continue; }
+    const banned = new Set(data.routes.flatMap(([line, , ids, , , limits]) => ids.flatMap((n, i) => (limits[i] & bit ? [`${line}|${data.stops[n]}`] : []))));
+    const free = new Set(data.routes.flatMap(([line, , ids, , , limits]) => ids.flatMap((n, i) => (limits[i] & bit ? [] : [`${line}|${data.stops[n]}`]))));
+    const spot = { ...amb(x.id), kind: 'place' };
+    const far = { ...amb('3590'), kind: 'place' };
+    const plans = await planCombined(...(bit === 1 ? [spot, far] : [far, spot]), every, ['amb'], { now: { date: day, minute: 600 }, live: false });
+    if (plans.some((p) => p.legs.some((l) => l.mode === 'amb' && banned.has(`${l.line}|${l[side]}`) && !free.has(`${l.line}|${l[side]}`)))) fail('MetroBus', bit === 1 ? 'sube donde solo se baja' : 'baja donde solo se sube');
+  }
+  const raw = [{ line: '161A', route: 'València', estimations: [{ vehicleId: 1, minutesToArrival: 4, almex: { 'trip-id': '5-161_0_228_Domingos Septiembre a Julio1345_1_Inv D' } }, { vehicleId: 1, minutesToArrival: 50, almex: { 'trip-id': '5-161_0_228_Domingos Septiembre a Julio1345_1_Inv D' } }] },
+    { line: '140B', route: 'Paterna', estimations: [{ vehicleId: 2, minutesToArrival: 3, almex: { 'trip-id': '9-D INV_140A_1_120_D INV1400_1' } }, { vehicleId: 3, minutesToArrival: 6 }] }];
+  const got = parseBuses(raw);
+  if (got.map((b) => `${b.line} ${b.minutes} ${b.start}`).join() !== '140B 3 null,161A 4 825,140B 6 null,161A 50 null') fail('directo de MetroBus', JSON.stringify(got));
+  const bus = got.find((b) => b.start != null);
+  if (driftOf(bus, '161', 825, 850, 840) !== -6 || driftOf(bus, '161', 826, 850, 840) !== null || driftOf(bus, '170B', 825, 850, 840) !== null) fail('retraso de MetroBus');
+  const due = [[838, '161'], [845, '161'], [850, '161'], [870, '161']].map(([at, line]) => ({ at, line, dest: 'X', time: '' }));
+  const shown = mergeBuses(due, [{ line: '161', dest: 'X', minutes: 4, plannedAt: 850 }, { line: '700', dest: 'Y', minutes: 2 }], 840, date);
+  if (shown.map((d) => `${d.at}${d.live ? 'v' : d.lost ? '?' : ''}`).join() !== '838,844v,845?,870') fail('tablero de MetroBus', JSON.stringify(shown));
+}
 console.log(bad ? `${bad} fallos` : 'Trayectos correctos');
 process.exit(bad ? 1 : 0);

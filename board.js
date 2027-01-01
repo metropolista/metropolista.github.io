@@ -1,5 +1,6 @@
-import { lateText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
+import { driftText, inMinutes, lead, departuresOfDay, stopsOf, destinationsOf, mergeLive, availableDays, nightNote, valenciaNow, dayDiff, dayName } from './timetable.js';
 import { mergeTrains } from './tren.js';
+import { mergeBuses } from './metrobus.js';
 import { closeOutside } from './dialog.js';
 import { tr } from './i18n.js';
 
@@ -138,9 +139,10 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       const dest = el('div', 'dest');
       dest.append(el('div', 'clamp', d.dest));
       if (d.live) {
-        const late = d.cancelled ? tr`Cancelado` : lateText(d.at - (d.plannedAt ?? d.at));
+        const late = d.cancelled ? tr`Cancelado` : driftText(d.at - (d.plannedAt ?? d.at), stop.kind);
         dest.append(el('div', `live${late ? ' late' : ''}`, [d.note || late || tr`En directo`, d.platform && !d.cancelled ? tr`vía ${d.platform}` : ''].filter(Boolean).join(' · ')));
       }
+      else if (d.lost) dest.append(el('div', 'muted', tr`Sin señal: puede haber pasado ya`));
       else if (d.next && !deps[i - 1]?.next) dest.append(el('div', 'muted', tr`Primeras del ${dayName(d.date)}`));
       else if (d.date !== date && deps[i - 1]?.date !== d.date) dest.append(el('div', 'muted', tr`Madrugada del ${dayName(d.date)}`));
       const when = whenOf(d, left);
@@ -149,7 +151,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       row.classList.toggle('opens', !!only);
       nodes.push(row);
     }
-    if (!deps.length) nodes.push(el('p', 'muted', wanted() ? tr`Sin salidas de estas líneas este día.` : tr`Sin servicio este día.`));
+    if (!deps.length) nodes.push(el('p', 'muted', !total ? tr`En esta parada solo se baja.` : wanted() ? tr`Sin salidas de estas líneas este día.` : tr`Sin servicio este día.`));
     inner.replaceChildren(...nodes);
     const seen = deps[Math.min(deps.length - 1, Math.max(0, Math.round(top / ROW)))];
     day.textContent = `${capital(dayName(date, { weekday: 'long' }))} ${dayName(date, { day: 'numeric' })} ▾`;
@@ -223,7 +225,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
       li.append(row);
       list.append(li);
     });
-    const kind = d.cancelled ? tr`Este tren está cancelado.` : d.live ? `${lateText(d.at - (d.plannedAt ?? d.at)) || tr`En directo`}.` : tr`Horario previsto.`;
+    const kind = d.cancelled ? tr`Este tren está cancelado.` : d.live ? `${driftText(d.at - (d.plannedAt ?? d.at), stop.kind) || tr`En directo`}.` : tr`Horario previsto.`;
     dialog.append(head, el('p', 'muted', run ? kind : tr`No se ha encontrado el recorrido de esta salida.`), list, small(tr`Cerrar`, () => dialog.close()));
     closeOutside(dialog);
     dialog.onclose = () => dialog.remove();
@@ -280,7 +282,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
   }
   function combine() {
     const today = date === valenciaNow().date;
-    deps = today && live ? stop.kind === 'tren' ? mergeTrains(planned, live.deps) : mergeLive(planned, live.deps, live.minute, date, stop.kind === 'metro') : planned;
+    deps = today && live ? stop.kind === 'tren' ? mergeTrains(planned, live.deps) : stop.kind === 'amb' ? mergeBuses(planned, live.deps, live.minute, date) : mergeLive(planned, live.deps, live.minute, date, stop.kind === 'metro') : planned;
     deps = deps.filter(keep);
     inner.style.height = `${Math.max(1, deps.length) * ROW}px`;
   }

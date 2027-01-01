@@ -2,6 +2,7 @@
 // El archivo no pasa por ningún servidor: lo guarda o lo envía la persona. Va en .txt porque los navegadores no dejan compartir .json.
 import { closeOutside } from './dialog.js';
 import { locale, tr } from './i18n.js';
+import { KINDS } from './redes.js';
 
 const VERSION = 1; // solo sube si una app anterior no sabría leer la copia
 const LIMIT = 1e6; // bytes: una copia normal ocupa unos pocos miles
@@ -9,7 +10,7 @@ const BEFORE = 'antes-de-copia'; // en sessionStorage: lo que había antes de re
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isPlace = (s) => isObject(s) && s.kind === 'place' && typeof s.id === 'string' && typeof s.name === 'string' && Number.isFinite(s.lat) && Number.isFinite(s.lon);
-const isStop = (s) => isObject(s) && ['metro', 'bus', 'tren'].includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
+const isStop = (s) => isObject(s) && KINDS.includes(s.kind) && typeof s.id === 'string' && typeof s.name === 'string';
 const isEnd = (s) => isStop(s) || isPlace(s);
 const list = (ok) => (x) => (Array.isArray(x) ? x.filter(ok) : undefined);
 const oneOf = (...values) => (x) => (values.includes(x) ? x : undefined);
@@ -31,6 +32,7 @@ const PLAIN = { // estos se guardan tal cual, sin JSON
   accesibilidad: oneOf('si', 'no'),
   bicis: oneOf('si', 'no'),
   cercanias: oneOf('si', 'no'),
+  metrobus: oneOf('si', 'no'),
   mapas: oneOf('google', 'apple', 'otra'), // si en el otro móvil no se puede elegir, allí se usa la de siempre
   ubicacion: oneOf('no'), // el «Sí» depende del permiso de cada móvil
 };

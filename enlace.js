@@ -2,10 +2,10 @@
 // Lo prepara el conector (api/mcp.mjs) y lo abre la app (guardar.js). Todo va detrás de «#», que el navegador no envía a ningún servidor.
 //   l:lat:lon:nombre:dirección   lugar para «Mis lugares»
 //   p:lat:lon:nombre:dirección   sitio que solo usa un trayecto
-//   t:origen:destino:medio       (el medio ya no se usa: se elige en la app); cada extremo es la posición de un sitio en el enlace (0, 1…) o una parada (m71, b2221, t65000)
+//   t:origen:destino:medio       (el medio ya no se usa: se elige en la app); cada extremo es la posición de un sitio en el enlace (0, 1…) o una parada (m71, b2221, t65000, a1319)
 //   s:m71,b2221                  paradas favoritas
 // El control descarta enlaces cortados o mal copiados: una cifra cambiada llevaría a otra calle.
-const NETS = { m: 'metro', b: 'bus', t: 'tren' };
+const NETS = { m: 'metro', b: 'bus', t: 'tren', a: 'amb' };
 // Fuera también los paréntesis y comillas, que rompen los enlaces en Markdown.
 const pack = (s) => encodeURIComponent(s).replace(/[()'!*~_]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replaceAll('%20', '+');
 const unpack = (s) => decodeURIComponent(s.replaceAll('+', ' '));
@@ -35,7 +35,7 @@ export function readLink(hash) {
     if (!parts.length || control(parts) !== mark) return null;
     const out = { places: [], trips: [], stops: [] };
     const stop = (code) => {
-      const [, net, id] = code.match(/^([mbt])(\d+)$/);
+      const [, net, id] = code.match(/^([mbta])(\d+)$/);
       return { kind: NETS[net], id };
     };
     const end = (code) => {

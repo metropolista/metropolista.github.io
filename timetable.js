@@ -137,6 +137,9 @@ export async function departuresAround(stop, date) {
 /** «4 min de retraso», o nada. Con un minuto no se avisa: las dos horas van redondeadas y puede no ser real. */
 export const lateText = (min) => (min >= 2 ? tr`${min} min de retraso` : '');
 
+/** El retraso o, en MetroBus, también lo que va adelantado: pasa a menudo y el que llega a la hora prevista lo pierde. */
+export const driftText = (min, kind) => (kind === 'amb' && min <= -2 ? tr`${-min} min adelantado` : lateText(min));
+
 /**
  * Empareja en orden las llegadas en directo con las salidas previstas de su misma línea: un tren no adelanta a otro.
  * Entre dos repartos gana el de menos retraso, pero ir adelantado o saltarse una salida que aún no ha pasado cuesta más.

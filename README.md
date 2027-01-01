@@ -1,10 +1,11 @@
 # Metropolista
 
-Próximas salidas de Metrovalencia, de la EMT y de Cercanías València y combinaciones de origen a destino. Página estática, sin compilación; solo el directo del metro y de los trenes pasa por funciones en Vercel. No es una app oficial.
+Próximas salidas de Metrovalencia, de la EMT, de MetroBus y de Cercanías València y combinaciones de origen a destino. Página estática, sin compilación; solo el directo del metro y de los trenes pasa por funciones en Vercel. No es una app oficial.
 
 - Horarios: GTFS oficiales de Metrovalencia y de la EMT (datos abiertos de València), convertidos en `horarios/` por `scripts/horarios.py`, que también genera `network.js`. Un flujo de GitHub Actions los contrasta con la fuente cada noche, publica los cambios y falla (GitHub avisa por correo) si algo ha cambiado de forma, si un horario caduca o si una fuente lleva cinco días sin responder (`scripts/contraste.py`). Si falta, se usan las próximas salidas del Geoportal.
 - Listado de paradas: el de los mismos GTFS (`horarios/<red>/paradas.json`).
 - Cercanías (`redes.js`, `tren.js`): horario de Renfe (GTFS de toda España, del que `scripts/horarios.py` deja el núcleo 40). Renfe publica unas cuatro semanas; los días sin horario de tren se busca con lo demás y se dice. `api/tren.mjs` pasa el directo (GTFS-RT: próxima parada de cada tren, vía y cancelados) y los avisos. El tren se reconoce por su número, que va en `viajes-*.json`. Se quita en los ajustes (`cercanias` en el móvil); los favoritos con tren se guardan, pero no se ven. Los tramos por carretera llevan « bus» en la línea. La zona de cada estación no consta: la tarjeta dice el billete, sin zona.
+- MetroBus (`metrobus.js`, red `amb`): horario del GTFS que da la empresa de su app (`gateway.softoursistemas.com`), sin licencia escrita. En `viajes-*.json` cada ruta lleva lo que se puede hacer en cada parada (0, todo; 1, solo bajar; 2, solo subir), porque en muchas de la ciudad no se puede subir o bajar. El directo sale del servicio que usa la web de Met Go, sin documentar y que puede cambiar sin aviso: da los minutos y, casi siempre, la línea y la hora de salida del viaje, que es como se reconoce en el horario. Así se sabe si va tarde o adelantado. Se quita en los ajustes (`metrobus` en el móvil). Sus avisos solo están en PDF y no salen; la zona y la accesibilidad de cada parada no constan.
 - Llegadas de bus: el servicio que usa la web de la EMT, sin documentación oficial; puede cambiar sin aviso.
 - Retrasos de metro: la web de Metrovalencia, a través de `api/metro.mjs`, desplegado en Vercel (proyecto `metropolista-app`). Si falla, se muestra el horario previsto. Las estaciones que se piden a la vez van en una sola petición (`?ids=10,25`), y cada una se consulta a Metrovalencia como mucho cada 20 segundos por servidor en marcha. Con la app abierta se piden cada 30 segundos, solo las de las paradas que se ven o están a punto de verse.
 - Sin cobertura (`sw.js`): copia de lo que se usa y del horario de las favoritas. Manda siempre la red; no hace falta cambiar nada al publicar una versión.
@@ -36,7 +37,7 @@ Las favoritas y los lugares con nombre (`lugares.js`, cinco como mucho) se guard
 © 2026-2027 Metropolista. El código es software libre con la licencia [GNU AGPL, versión 3](LICENSE) (`AGPL-3.0-only`). No incluye:
 
 - El nombre «Metropolista» ni el logo (`icon*.svg`, `apple-touch-icon.png` y el de la cabecera): todos los derechos reservados. Una versión derivada necesita otro nombre y otro logo.
-- Los datos de `horarios/` y `network.js`: de Metrovalencia (FGV) y, los de la EMT, del Ajuntament de València – Dades Obertes (CC BY 4.0). Los de Cercanías, de Renfe Operadora (CC BY 4.0), filtrados y adaptados.
+- Los datos de `horarios/` y `network.js`: de Metrovalencia (FGV) y, los de la EMT, del Ajuntament de València – Dades Obertes (CC BY 4.0). Los de Cercanías, de Renfe Operadora (CC BY 4.0), filtrados y adaptados. Los de MetroBus, de la Autoritat de Transport Metropolità de València, sin licencia escrita.
 - `accesos.json` y `salidas.json`: sacados de OpenStreetMap, © sus colaboradores, con licencia [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 - `vendor/`: MapLibre GL JS (BSD de 3 cláusulas) y Righteous (SIL OFL 1.1), cada uno con su licencia al lado.
 

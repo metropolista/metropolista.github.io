@@ -1,5 +1,5 @@
 import { json } from './timetable.js';
-import { KINDS, visible } from './redes.js';
+import { KINDS, optional, visible } from './redes.js';
 
 const GEO = 'https://geoportal.valencia.es';
 const EMT = 'https://geoportal.emtvalencia.es/EMT/mapfunctions/MapUtilsPetitions.php';
@@ -108,7 +108,7 @@ async function askTogether(ids, waiting) {
 }
 
 export async function fetchDepartures(stop, limit) {
-  if (stop.kind === 'tren') throw new Error('Sin salidas sueltas'); // solo con horario
+  if (optional(stop.kind)) throw new Error('Sin salidas sueltas'); // solo con horario
   if (stop.kind === 'metro') {
     const res = await get(`${GEO}/geoportal-services/api/v1/salidas-metro.html?estacion=${encodeURIComponent(stop.id)}&lang=es`);
     return parseMetro(await res.text(), new Date(), limit);
@@ -171,7 +171,7 @@ export async function loadStops(onList) {
   try {
     const nets = await Promise.all(KINDS.map((kind) => json(`horarios/${kind}/paradas.json`)
       .then((all) => all.map(([id, name, lines, lat, lon]) => ({ kind, id, name: clean(name), lines: lines.join(', '), lat, lon })))
-      .catch((e) => { if (kind !== 'tren') throw e; return saved.filter((s) => s.kind === kind); }))); // sin Cercanías, lo demás sigue
+      .catch((e) => { if (!optional(kind)) throw e; return saved.filter((s) => s.kind === kind); }))); // sin Cercanías o MetroBus, lo demás sigue
     const list = nets.flat();
     if (JSON.stringify(list) === JSON.stringify(saved)) return;
     try { localStorage.setItem(STOPS_KEY, JSON.stringify(list)); localStorage.removeItem('paradas-v3'); } catch { /* almacenamiento bloqueado */ }

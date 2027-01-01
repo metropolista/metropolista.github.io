@@ -147,6 +147,10 @@ export function createAccess({ el, btn, warn }) {
       box.append(el('p', '', tr`La EMT no publica si esta parada es accesible.`));
       return [box];
     }
+    if (s.kind === 'amb') {
+      box.append(el('p', '', tr`MetroBus no publica si esta parada es accesible.`));
+      return [box];
+    }
     if (s.kind === 'tren') {
       json('horarios/tren/paradas.json').then((all) => {
         const wheels = all.find(([id]) => id === s.id)?.[5];

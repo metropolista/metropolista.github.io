@@ -2,8 +2,9 @@
 // Atiende la revisión 2026-07-28 (sin sesión) y las anteriores, que empiezan con `initialize`.
 import { json, setBase, valenciaNow, addDays, departuresOfDay, mergeLive, nightNote, dayName, dayDiff, hhmm } from '../timetable.js';
 import { fetchMetroLive } from '../sources.js';
-import { KINDS, byRoad } from '../redes.js';
+import { KINDS, byRoad, isBus, optional } from '../redes.js';
 import { mergeTrains, trainDepartures } from '../tren.js';
+import { mergeBuses, metrobusDepartures } from '../metrobus.js';
 import { planCombined } from '../combine.js';
 import { changesAt } from '../cambios.js';
 import { metres, walkMinutes } from '../planner.js';
@@ -14,14 +15,14 @@ const APP = 'https://metropolista.github.io/';
 setBase(APP);
 const MODERN = ['2026-07-28'];
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.3.0' };
-const INSTRUCTIONS = 'Metro y tranvía de Metrovalencia, autobuses de la EMT de València y trenes de Cercanías València de Renfe: salidas (metro y tren, con retrasos en directo; el bus, según horario, con el directo en la app) y trayectos que los combinan. '
+const INFO = { name: 'metropolista', title: 'Metropolista', version: '1.4.0' };
+const INSTRUCTIONS = 'Metro y tranvía de Metrovalencia, autobuses de la EMT de València y de MetroBus (los amarillos del área metropolitana) y trenes de Cercanías València de Renfe: salidas (metro, tren y MetroBus, con retrasos en directo; el bus de la EMT, según horario, con el directo en la app) y trayectos que los combinan. '
   + 'Las horas son de València. Si la persona da una dirección, pásala tal como la ha escrito, con calle y número ("Calle Colón 27"): Metropolista busca el punto. No estimes nunca coordenadas; pásalas solo si vienen de la ubicación de la persona o de esta misma herramienta. Di siempre a qué dirección lleva el trayecto. '
   + 'Responde breve y termina siempre con el enlace de Metropolista que devuelve la herramienta, en Markdown, para abrir la app con la consulta ya puesta. Para ayudar a elegir paradas favoritas, pregunta por casa, trabajo u otros sitios habituales, usa buscar_parada con cada uno y propone pocas (primero metro y tren, luego bus). Para guardar en la app lugares (casa, trabajo), trayectos o paradas favoritas usa guardar_favoritos, con todo en una sola llamada. Tú no puedes guardarlo: la persona abre el enlace en el móvil y toca Guardar. No es un servicio oficial.';
 
-const PLACE = 'Nombre de estación o parada ("Xàtiva"), número de parada de bus ("2221"), código devuelto por buscar_parada ("metro:71", "tren:65000") o dirección con calle y número, y municipio si no es València ("Calle Colón 27"). Coordenadas ("39.4702,-0.3768,Mi ubicación") solo si son la ubicación real de la persona o las ha devuelto esta herramienta: no las estimes.';
+const PLACE = 'Nombre de estación o parada ("Xàtiva"), número de parada de bus ("2221"), código devuelto por buscar_parada ("metro:71", "tren:65000", "amb:1319" si es de MetroBus) o dirección con calle y número, y municipio si no es València ("Calle Colón 27"). Coordenadas ("39.4702,-0.3768,Mi ubicación") solo si son la ubicación real de la persona o las ha devuelto esta herramienta: no las estimes.';
 const DATE = { type: 'string', description: 'Día AAAA-MM-DD en València. Por defecto, hoy.' };
-const NETS = { todo: KINDS, metro_y_cercanias: ['metro', 'tren'], metro_y_bus: ['metro', 'bus'], metro: ['metro'], bus: ['bus'] };
+const NETS = { todo: KINDS, metro_y_cercanias: ['metro', 'tren'], metro_y_bus: ['metro', 'bus', 'amb'], metro: ['metro'], bus: ['bus', 'amb'] };
 const LINK_MODE = { todo: 'both', metro_y_cercanias: 'rail', metro_y_bus: 'both', metro: 'metro', bus: 'bus' };
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 const TOOLS = [
@@ -49,7 +50,7 @@ const TOOLS = [
   },
   {
     name: 'proximas_salidas', title: 'Próximas salidas', annotations: readOnly,
-    description: 'Próximas salidas de una estación de metro o de Cercanías o parada de bus de València, con retrasos en directo si es metro o tren y son de hoy, y la última del día.',
+    description: 'Próximas salidas de una estación de metro o de Cercanías o parada de bus de València, con retrasos en directo si es metro, tren o MetroBus y son de hoy, y la última del día.',
     inputSchema: {
       type: 'object', required: ['parada'], additionalProperties: false,
       properties: {
@@ -95,11 +96,11 @@ const TOOLS = [
 class Hint extends Error {}
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const code = (s) => `${s.kind}:${s.id}`;
-const label = (s) => (s.kind === 'place' ? `${s.name}${s.where ? ` (${s.where})` : ''}` : `${s.name} (${s.kind === 'metro' ? 'metro' : s.kind === 'tren' ? 'Cercanías' : `bus, parada ${s.id}`}, ${s.lines.length > 1 ? 'líneas' : 'línea'} ${s.lines.join(', ')}) [${code(s)}]`);
+const label = (s) => (s.kind === 'place' ? `${s.name}${s.where ? ` (${s.where})` : ''}` : `${s.name} (${s.kind === 'metro' ? 'metro' : s.kind === 'tren' ? 'Cercanías' : s.kind === 'amb' ? `MetroBus, parada ${s.id}` : `bus, parada ${s.id}`}, ${!s.lines.length ? 'solo para bajar' : `${s.lines.length > 1 ? 'líneas' : 'línea'} ${s.lines.join(', ')}`}) [${code(s)}]`);
 
 async function allStops() {
   const nets = await Promise.all(KINDS.map((kind) => json(`horarios/${kind}/paradas.json`)
-    .then((all) => all.map(([id, name, lines, lat, lon]) => ({ kind, id, name, lines, lat, lon })), (e) => { if (kind !== 'tren') throw e; return []; })));
+    .then((all) => all.map(([id, name, lines, lat, lon]) => ({ kind, id, name, lines, lat, lon })), (e) => { if (!optional(kind)) throw e; return []; })));
   return nets.flat();
 }
 function matches(stops, text) {
@@ -113,7 +114,7 @@ function matches(stops, text) {
   const scored = stops.map((s) => [score(s), s]);
   const limit = scored.some(([n]) => n < 3) ? 3 : 9; // las coincidencias flojas, solo si no hay otras
   return scored.filter(([n]) => n < limit)
-    .sort((a, b) => a[0] - b[0] || (a[1].kind === 'bus') - (b[1].kind === 'bus') || a[1].name.length - b[1].name.length).map(([n, s]) => ({ ...s, score: n }));
+    .sort((a, b) => a[0] - b[0] || isBus(a[1].kind) - isBus(b[1].kind) || (a[1].kind === 'amb') - (b[1].kind === 'amb') || a[1].name.length - b[1].name.length).map(([n, s]) => ({ ...s, score: n }));
 }
 function point(text) {
   const m = String(text).match(/^\s*(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)\s*(?:[,;]\s*(.*))?$/);
@@ -146,7 +147,7 @@ async function findEnd(stops, text) {
     const spot = await locate(text);
     if (spot) return spot;
   }
-  const sure = exact.length || /^\s*((metro|bus|tren):)?\d+\s*$/i.test(text) || matches(stops, text).length;
+  const sure = exact.length || /^\s*((metro|bus|amb|tren):)?\d+\s*$/i.test(text) || matches(stops, text).length;
   if (sure) return resolve(stops, text);
   const found = await searchPlaces(text).catch(() => []);
   const spots = (await Promise.all(found.slice(0, 5).map(async (p) => ({ p, at: await p.locate().catch(() => null) })))).filter(({ at }) => at?.lat);
@@ -160,17 +161,19 @@ function resolve(stops, text, { place = true } = {}) {
     if (place) return at;
     throw new Hint('Aquí hace falta una parada. Usa buscar_parada con ese sitio para ver las cercanas.');
   }
-  const [, kind, id] = String(text).trim().match(/^(?:(metro|bus|tren):)?(\d+)$/i) ?? [];
+  const [, kind, id] = String(text).trim().match(/^(?:(metro|bus|amb|tren):)?(\d+)$/i) ?? [];
   if (id) {
     const s = stops.find((x) => x.kind === (kind ?? 'bus').toLowerCase() && x.id === id);
     if (s) return s;
+    const yellow = !kind && stops.find((x) => x.kind === 'amb' && x.id === id);
+    if (yellow) return yellow;
     throw new Hint(`No existe la parada ${text}.`);
   }
   const hits = matches(stops, text);
   if (!hits.length) throw new Hint(`No hay ninguna parada llamada "${text}". Prueba con otro nombre o con la calle y el número.`);
   const top = hits.filter((h) => h.score === hits[0].score);
   // Un nombre exacto de estación gana a las paradas de bus que se llaman parecido.
-  if (top.length === 1 || (top[0].score === 0 && top[0].kind !== 'bus')) return top[0];
+  if (top.length === 1 || (top[0].score === 0 && !isBus(top[0].kind))) return top[0];
   // Varias paradas del mismo sitio: para un trayecto vale el punto medio.
   if (place) {
     const mean = (k) => Number((top.reduce((t, h) => t + h[k], 0) / top.length).toFixed(6));
@@ -198,14 +201,14 @@ const run = {
   async buscar_parada({ lugar, medio = 'todo' }) {
     const stops = (await allStops()).filter((s) => NETS[medio].includes(s.kind));
     const known = matches(stops, lugar);
-    const at = known.some((h) => h.score === 0) ? null : await locate(lugar) ?? (known.length || /^\s*((metro|bus|tren):)?\d+\s*$/i.test(lugar) ? null : await findEnd(stops, lugar));
+    const at = known.some((h) => h.score === 0) ? null : await locate(lugar) ?? (known.length || /^\s*((metro|bus|amb|tren):)?\d+\s*$/i.test(lugar) ? null : await findEnd(stops, lugar));
     if (at) {
       const near = stops.map((s) => ({ s, m: metres(at, s) })).filter((x) => x.m <= 1000).sort((a, b) => a.m - b.m);
-      const pick = [...near.filter((x) => x.s.kind === 'metro').slice(0, 3), ...near.filter((x) => x.s.kind === 'tren').slice(0, 2), ...near.filter((x) => x.s.kind === 'bus').slice(0, 8)];
+      const pick = [...near.filter((x) => x.s.kind === 'metro').slice(0, 3), ...near.filter((x) => x.s.kind === 'tren').slice(0, 2), ...near.filter((x) => x.s.kind === 'bus').slice(0, 8), ...near.filter((x) => x.s.kind === 'amb' && x.s.lines.length).slice(0, 4)];
       if (!pick.length) return `No hay paradas a menos de 1 km de ${label(at)}.\nMetropolista: ${APP}`;
       return `Paradas cerca de ${label(at)}:\n${pick.map(({ s, m }) => `- ${label(s)}: ${Math.max(1, walkMinutes(m))} min andando. ${APP}#/parada/${s.kind}/${s.id}`).join('\n')}\n${favLink(pick.map((x) => x.s))}`;
     }
-    const hits = /^\d+$|^(metro|bus|tren):/i.test(lugar.trim()) ? [resolve(stops, lugar)] : known;
+    const hits = /^\d+$|^(metro|bus|amb|tren):/i.test(lugar.trim()) ? [resolve(stops, lugar)] : known;
     if (!hits.length) return `No hay ninguna parada llamada "${lugar}".`;
     return `${hits.slice(0, 12).map((s) => `- ${label(s)}. ${APP}#/parada/${s.kind}/${s.id}`).join('\n')}${hits.length > 12 ? `\nY ${hits.length - 12} más.` : ''}\n${favLink(hits.slice(0, 12))}`;
   },
@@ -228,6 +231,9 @@ const run = {
     }
     if (stop.kind === 'tren' && date === now.date && from <= now.minute + 60) {
       try { deps = mergeTrains(deps, (await soon(trainDepartures(stop.id), 6000)).deps); live = deps.some((d) => d.live); } catch { /* queda el horario previsto */ }
+    }
+    if (stop.kind === 'amb' && date === now.date && from <= now.minute + 60) {
+      try { deps = mergeBuses(deps, (await soon(metrobusDepartures(stop.id), 6000)).deps, now.minute, date); live = deps.some((d) => d.live); } catch { /* queda el horario previsto */ }
     }
     const wanted = deps.filter((d) => (!linea || norm(d.line) === norm(linea)) && (!destino || norm(d.dest).includes(norm(destino))));
     if (!wanted.length && (linea || destino)) {
@@ -270,7 +276,7 @@ const run = {
     if ((by ?? minute) < nowAt) throw new Hint(`Esa hora ya ha pasado. Ahora son las ${hhmm(now.minute)}. Para mañana, indica la fecha.`);
     let plans;
     try {
-      plans = await planCombined(from, to, stops, NETS[medio], { now: { date: base, minute }, live: today && arriveBy == null && minute === now.minute, liveNets: ['metro', 'tren'], arriveBy: by });
+      plans = await planCombined(from, to, stops, NETS[medio], { now: { date: base, minute }, live: today && arriveBy == null && minute === now.minute, liveNets: ['metro', 'amb', 'tren'], arriveBy: by });
     } catch (e) {
       if (e.message === 'Día sin horario') throw new Hint(`Todavía no hay horario publicado para el ${longDay(date)}.`);
       throw e;
@@ -287,7 +293,7 @@ const run = {
       const n = rides(p).length - 1;
       return [`Opción ${i + 1}: sal a las ${hhmm(start)}${wait}, llegas hacia las ${hhmm(minute + p.arrive)}, ${n ? `transbordo en ${new Intl.ListFormat('es').format(changesAt(p))}` : 'sin transbordo'}.`,
         ...p.legs.map((l) => (l.mode === 'walk' ? `- Anda ${l.min} min hasta ${l.toName}`
-          : `- ${l.time} ${l.mode === 'metro' ? 'Metro' : l.mode === 'tren' ? byRoad(l.line) ? 'Autobús que sustituye al tren de Cercanías,' : 'Cercanías' : 'Bus'} línea ${l.line} dirección ${l.dest}${l.live ? ' (en directo)' : ''}: de ${l.fromName}${l.stopId ? ` (parada ${l.stopId})` : ''}${l.platform ? ` (vía ${l.platform})` : ''} a ${l.toName}, ${l.min} min`))].join('\n');
+          : `- ${l.time} ${l.mode === 'metro' ? 'Metro' : l.mode === 'tren' ? byRoad(l.line) ? 'Autobús que sustituye al tren de Cercanías,' : 'Cercanías' : l.mode === 'amb' ? 'MetroBus' : 'Bus'} línea ${l.line} dirección ${l.dest}${l.live ? ' (en directo)' : ''}: de ${l.fromName}${l.stopId ? ` (parada ${l.stopId})` : ''}${l.platform ? ` (vía ${l.platform})` : ''} a ${l.toName}, ${l.min} min`))].join('\n');
     });
     return [
       `De ${label(from)} a ${label(to)}, ${longDay(date)}${arriveBy != null ? `, llegando antes de las ${hhmm(arriveBy)}` : ''}. En València son las ${hhmm(now.minute)}.`,
@@ -295,6 +301,7 @@ const run = {
       ...(onFoot <= 20 ? [`Andando son unos ${onFoot} min.`] : []),
       ...(medio !== 'bus' ? plans.map((p) => nightNote(base, minute + rides(p)[0].dep)).filter(Boolean).slice(0, 1) : []),
       ...(plans.slice(0, 4).some((p) => rides(p).some((l) => l.mode === 'tren')) ? ['En Cercanías valen SUMA y los billetes de Renfe; la TuiN y el sencillo de Metrovalencia, no.'] : []),
+      ...(plans.slice(0, 4).some((p) => rides(p).some((l) => l.mode === 'amb')) ? ['En MetroBus vale SUMA; la TuiN y el sencillo de Metrovalencia, no.'] : []),
       `Ver en Metropolista: ${link}`,
       ...(!today || leave || arrive ? ['El enlace abre el mismo trayecto, pero calculado para salir en ese momento.'] : []),
     ].join('\n');
@@ -313,7 +320,7 @@ const run = {
     };
     /** Sitio con su dirección escrita, que es lo que la persona comprueba al guardar. */
     const spot = (at, name) => {
-      const detail = at.kind === 'place' ? at.address ?? (at.where ? null : `Paradas de ${at.name}`) : `${at.kind === 'metro' ? 'Estación' : at.kind === 'tren' ? 'Estación de Cercanías' : `Parada de bus ${at.id},`} ${at.name}`;
+      const detail = at.kind === 'place' ? at.address ?? (at.where ? null : `Paradas de ${at.name}`) : `${at.kind === 'metro' ? 'Estación' : at.kind === 'tren' ? 'Estación de Cercanías' : `Parada de ${at.kind === 'amb' ? 'MetroBus' : 'bus'} ${at.id},`} ${at.name}`;
       if (!detail) throw new Hint('No se ha podido comprobar qué dirección hay en ese punto. Repite con la calle y el número.');
       return { kind: 'place', id: `${at.lat.toFixed(6)},${at.lon.toFixed(6)}`, lat: at.lat, lon: at.lon, name, detail, note: at.where?.match(/corregido: .*/)?.[0] };
     };

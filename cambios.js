@@ -2,6 +2,7 @@
 // La incomodidad solo sirve para elegir entre viajes; nunca se suma a la hora de llegada que se enseña.
 // Los minutos que se pueden cambiar en los ajustes están en tiempos.js.
 import { times, DEFAULTS } from './tiempos.js';
+import { isBus } from './redes.js';
 
 /**
  * Estaciones distintas entre las que se cambia andando, en minutos. Alacant se une con Xàtiva (260 m, algo más de 3 minutos,
@@ -49,7 +50,7 @@ const needed = (a, b) => !!a && !!b && (a.mode !== 'metro' || b.mode !== 'metro'
 /** Dónde se cambia: la estación o parada en la que se baja; entre el bus y otro medio, la estación. `nameOf` da el nombre de un extremo ('from' o 'to'). */
 export function changesAt(p, nameOf = (l, side) => l[`${side}Name`]) {
   const rides = p.legs.filter((l) => l.mode !== 'walk');
-  return rides.slice(1).map((l, i) => (rides[i].mode === 'bus' && l.mode !== 'bus' ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
+  return rides.slice(1).map((l, i) => (isBus(rides[i].mode) && !isBus(l.mode) ? nameOf(l, 'from') : nameOf(rides[i], 'to')));
 }
 /** Si un viaje cambia de metro a metro en la estación preferida (`via`, su código). */
 const changesIn = (p, via) => p.legs.some((l, i) => i && l.mode === 'metro' && l.fromId === via && p.legs[i - 1].mode === 'metro' && p.legs[i - 1].toId === via);
@@ -59,7 +60,7 @@ export function preferred(plans, via) {
   if (!mine.size) return mine;
   const cost = (p) => effort(p) - (p.legs.find((l) => l.mode !== 'walk').dep ?? 0) + (p.legs[0].mode === 'walk' ? p.legs[0].min : 0);
   const most = Math.min(...[...mine].map(cost)) + 10;
-  for (const p of plans) if (p.legs.filter((l) => l.mode !== 'walk').length === 1 && p.legs.every((l) => l.mode !== 'bus') && cost(p) <= most) mine.add(p);
+  for (const p of plans) if (p.legs.filter((l) => l.mode !== 'walk').length === 1 && p.legs.every((l) => !isBus(l.mode)) && cost(p) <= most) mine.add(p);
   return mine;
 }
 /** Los `n` primeros, con los preferidos delante y dejando sitio a los demás. */

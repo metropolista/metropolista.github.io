@@ -10,7 +10,7 @@ import { nameOf } from './calles.js';
 import { bikesNear, showBikes } from './bicis.js';
 import { walkLink } from './maps.js';
 
-const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 }, tren: { max: 2000, count: 2 } }; // metros y paradas de cada red
+const AROUND = { metro: { max: 2000, count: 4 }, bus: { max: 700, count: 8 }, amb: { max: 700, count: 4 }, tren: { max: 2000, count: 2 } }; // metros y paradas de cada red
 const TILES = 'https://tiles.openfreemap.org';
 // Metro de frente, autobús de lado y tren de Cercanías con sus vías.
 const ICONS = {
@@ -19,6 +19,7 @@ const ICONS = {
   bike: '<svg viewBox="0 0 30 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="15" r="5"/><circle cx="23" cy="15" r="5"/><path d="M7 15l4.500-8.500h8L23 15M11.500 6.500L15 15l4.500-8.500M7 15h8M9.500 4h4M19.500 6.500L18.500 3H22"/></g></svg>',
   tren: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 18.500L5 23M15.500 18.500L19 23M6.800 21h10.400" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path fill="currentColor" fill-rule="evenodd" d="M12 1c4.500 0 7 2.600 7.600 6.500l.9 6.300A4 4 0 0 1 16.500 18h-9a4 4 0 0 1-4-4.200l.9-6.300C5 3.600 7.500 1 12 1zM7.600 7l-.5 3.500h9.800L16.400 7zM11 13h2v2.500h-2z"/></svg>',
 };
+ICONS.amb = ICONS.bus;
 const icon = (kind, cls) => { const i = document.createElement('i'); i.className = `${cls} ${kind}`; i.innerHTML = ICONS[kind]; return i; };
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const key = (s) => `${s.kind}:${s.id}`;
@@ -225,10 +226,10 @@ export function createNear({ $, el, btn, finder, describe, planCard, walkMark, c
     const id = ++run;
     const stops = getStops();
     if (!from || !stops.length) return;
-    const near = (kind) => stops.filter((s) => s.kind === kind && Number.isFinite(s.lat))
+    const near = (kind) => stops.filter((s) => s.kind === kind && s.lines && Number.isFinite(s.lat))
       .map((s) => ({ s, m: from.kind === s.kind && from.id === s.id ? 0 : metres(from, s) })).filter((x) => x.m <= AROUND[kind].max)
       .sort((a, b) => a.m - b.m).slice(0, AROUND[kind].count).map(({ s }) => ({ s, walk: walkTo(from, s), plan: null }));
-    const next = [...near('metro'), ...near('bus'), ...near('tren')].sort((a, b) => a.walk - b.walk);
+    const next = [...near('metro'), ...near('bus'), ...near('amb'), ...near('tren')].sort((a, b) => a.walk - b.walk);
     if (!next.length) {
       rows = [];
       drawList();

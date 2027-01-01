@@ -14,6 +14,8 @@ for (const [name, args] of [
   ['buscar_parada', { lugar: 'Colón' }],
   ['proximas_salidas', { parada: 'Colón' }],
   ['buscar_parada', { lugar: 'tren:65000' }],
+  ['proximas_salidas', { parada: 'amb:1319' }],
+  ['planificar_trayecto', { origen: 'amb:1319', destino: 'amb:3590' }],
   ['proximas_salidas', { parada: 'tren:65000' }],
   ['planificar_trayecto', { origen: 'tren:65000', destino: 'Silla', salir_a: '23:59' }],
   ['planificar_trayecto', { origen: 'Patraix', destino: 'Sagunt', medio: 'metro_y_cercanias', llegar_antes_de: '23:30' }],
