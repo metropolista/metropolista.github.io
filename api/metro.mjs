@@ -6,6 +6,9 @@ const text = (s) => s.replace(/<[^>]*>/g, ' ')
   .replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (m, d, x, n) => (d || x ? String.fromCodePoint(d ? Number(d) : parseInt(x, 16)) : ENTITIES[n] ?? m))
   .replace(/\s+/g, ' ').trim();
 
+// La web de Metrovalencia llama «Benimaclet» al final de la línea 1, que es Bétera: las horas son las de los trenes a Bétera (visto el 1-1-2027).
+const WRONG = { '1|Benimaclet': 'Bétera' };
+
 export function parse(html) {
   if (!/Tiempos de llegada|item--proximos/.test(html)) throw new Error('Formato desconocido');
   return html.split('item--proximos').slice(1).flatMap((part) => {
@@ -16,7 +19,7 @@ export function parse(html) {
     const m = wait.match(/(\d+) min/);
     // «1 h», sin minutos, es «una hora o algo más»: no da la hora del tren, y el horario previsto ya lo tiene.
     if (!line || !dest || !m) return [];
-    return [{ line, dest: text(dest), minutes: Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0) }];
+    return [{ line, dest: WRONG[`${line}|${text(dest)}`] ?? text(dest), minutes: Number(h?.[1] ?? 0) * 60 + Number(m?.[1] ?? 0) }];
   });
 }
 
