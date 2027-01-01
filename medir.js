@@ -56,7 +56,7 @@ const key = localStorage.getItem('medir-clave');
 const mine = !!key && [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('') === KEY;
 const store = (mode) => db.transaction('rondas', mode).objectStore('rondas');
 
-const state = Object.fromEntries(Object.keys(NETS).map((n) => [n, { ok: 0, all: 0, last: null }]));
+const state = Object.fromEntries(Object.keys(NETS).map((n) => [n, { first: null, last: null }]));
 const BATCH = 400; // apuntes por envío: cuatro por minuto
 const EVERY = always ? 0 : 30 * 60000;
 let note = '', lock = null, sending = false, tried = 0, sent = null, unsent = false;
@@ -80,9 +80,9 @@ async function round(net) {
   let rows;
   try { rows = await NETS[net](); } catch { rows = null; }
   const good = rows?.filter((r) => r[1]).length ?? 0;
-  s.all += rows?.length || 1; s.ok += good;
-  if (good) s.last = at;
-  try { await done(store('readwrite').add([at, net, rows])); } catch { note = 'No se pueden guardar los datos: puede que falte espacio.'; }
+  s.first ??= at;
+  if (good && good * 2 >= rows.length) s.last = at; // con menos de la mitad de las paradas, la vuelta no cuenta como buena
+  try { await done(store('readwrite').add([at, net, rows])); note = ''; } catch { note = 'full'; }
   busy[net] = false;
   draw();
 }
@@ -90,6 +90,7 @@ function tick() {
   awake();
   last = Date.now();
   if (on() && open()) { rounds += 1; for (const net of Object.keys(NETS)) round(net); }
+  else for (const s of Object.values(state)) s.first = s.last = null; // al volver a empezar no cuenta lo de antes
   if (on() && Date.now() - tried >= EVERY) send();
   const h = new Date().getHours(); // mueve el texto para no marcar la pantalla
   document.querySelector('#m').style.transform = `translateY(${(h % 5 - 2) * 14}px)`;
@@ -135,18 +136,37 @@ const hhmm = (s) => new Date(s * 1000).toLocaleTimeString('es-ES', { hour: '2-di
 // Cambia cada segundo, para que se vea que sigue midiendo.
 const alive = () => `Minutos medidos: ${rounds}. Siguiente en ${Math.max(0, Math.ceil((last + 60000 - Date.now()) / 1000))} s.`;
 setInterval(() => { const v = document.querySelector('#vivo'); if (v) v.textContent = alive(); }, 1000);
+const LATE = 180; // segundos sin respuesta para decir que una red falla
+const late = (s) => s.first && Date.now() / 1000 - (s.last ?? s.first) > LATE;
+const list = (names) => names.map((n) => (n === 'Metrovalencia' ? 'el metro' : n === 'EMT' ? 'la EMT' : n)).join(', ').replace(/, ([^,]*)$/, ' y $1');
+/** Lo que se lee de lejos: si va bien, si falla algo y si hay que hacer algo. */
+function health() {
+  const bad = Object.keys(state).filter((n) => late(state[n])), all = bad.length === Object.keys(state).length;
+  if (note === 'full') return ['mal', 'No se guardan los datos', 'Libera espacio en el móvil y vuelve a abrir esta página.'];
+  if (!navigator.onLine || (open() && all)) return ['mal', 'Sin conexión', 'Mira si el móvil tiene wifi. Al volver la conexión, sigue sola.'];
+  if (!open()) return unsent ? ['ojo', 'Faltan datos por enviar', 'Están guardados y se volverá a intentar. No tienes que hacer nada.']
+    : ['bien', 'Todo bien, en pausa', 'Sigue sola de lunes a viernes, de 7 a 21 h. Deja la página abierta.'];
+  if (bad.length) return ['ojo', `Falla ${list(bad)}`, 'Lo demás sigue midiendo. No tienes que hacer nada: se reintenta cada minuto.'];
+  if (unsent) return ['ojo', 'Mide, pero no envía', 'Los datos están guardados y se volverá a intentar. No tienes que hacer nada.'];
+  if (!lock || lock.released) return ['ojo', 'Mide, pero la pantalla puede apagarse', 'Ponla en los ajustes del móvil para que no se apague mientras carga.'];
+  if (Object.values(state).some((s) => !s.last)) return ['', 'Empezando…', 'En un momento sabrás si responde todo.'];
+  return ['bien', 'Todo bien, midiendo', 'Deja el móvil enchufado y esta página a la vista.'];
+}
 function draw() {
   const m = document.querySelector('#m'), run = on();
-  const old = (s) => s.all && (!s.last || Date.now() / 1000 - s.last > 300);
-  m.innerHTML = `<h1>${!run ? 'Medir los retrasos' : open() ? 'Midiendo' : 'En pausa'}</h1>
-    <p>${!run ? 'Deja el móvil enchufado, con el wifi de casa y esta página a la vista.' : open() ? 'No cierres esta página ni apagues la pantalla.' : 'Sigue sola de lunes a viernes, de 7 a 21 h. Deja la página abierta.'}</p>
-    ${run && open() ? `<p id="vivo">${alive()}</p>` : ''}
-    ${run ? `<ul>${Object.entries(state).map(([n, s]) => `<li><b>${n}</b><span class="${open() && old(s) ? 'mal' : ''}">${!s.all ? 'Esperando' : open() && old(s) ? 'No responde' : `${s.last ? hhmm(s.last) : ''} · ${Math.round(100 * s.ok / s.all)} %`}</span></li>`).join('')}</ul>` : ''}
-    ${run && !lock ? '<p class="mal">La pantalla puede apagarse: ponla en los ajustes del móvil para que no se apague mientras carga.</p>' : ''}
-    ${note ? `<p role="status">${note}</p>` : ''}
-    ${run ? `<p class="${unsent ? 'mal' : ''}">${unsent ? 'No se han podido enviar los últimos datos. Están guardados y se volverá a intentar.' : sent ? `Datos enviados a las ${hhmm(sent)}.` : 'Los datos se envían solos cada media hora.'}</p>` : ''}
-    ${!mine ? '<p class="mal">Esta página es privada. Sin su enlace completo no mide ni envía nada.</p>' : run ? '<button data-do="stop">Parar</button>' : '<button class="main" data-do="start">Empezar</button>'}`;
+  if (!run) {
+    m.innerHTML = `<h1>Medir los retrasos</h1><p>Deja el móvil enchufado, con el wifi de casa y esta página a la vista.</p>
+      ${mine ? '<button class="main" data-do="start">Empezar</button>' : '<p class="mal">Esta página es privada. Sin su enlace completo no mide ni envía nada.</p>'}`;
+    return;
+  }
+  const [kind, title, text] = health();
+  const word = (s) => (late(s) ? ['ojo', s.last ? `Falla desde las ${hhmm(s.last)}` : 'No responde'] : s.last ? ['bien', `Bien · ${hhmm(s.last)}`] : ['', 'Esperando']);
+  m.innerHTML = `<section class="${kind}" role="status"><i aria-hidden="true">${{ bien: '✓', ojo: '!', mal: '✕' }[kind] ?? '…'}</i><h1>${title}</h1><p>${text}</p></section>
+    ${open() ? `<p id="vivo">${alive()}</p><ul>${Object.entries(state).map(([n, s]) => { const [k, t] = word(s); return `<li><b>${n}</b><span class="${k}">${t}</span></li>`; }).join('')}</ul>` : ''}
+    <p>${sent ? `Último envío: ${hhmm(sent)}.` : unsent ? 'Aún no se ha enviado nada.' : 'Los datos se envían solos.'}</p>
+    <button data-do="stop">Parar</button>`;
 }
+addEventListener('online', draw); addEventListener('offline', draw);
 document.querySelector('#m').addEventListener('click', async (e) => {
   const what = e.target.dataset.do;
   if (what === 'start' && mine) {
