@@ -1,0 +1,20 @@
+name: Comprobar si los trayectos se cumplen
+on:
+  schedule:
+    # Tres tandas de 10 a distintas horas. GitHub las retrasa a menudo: da igual, mientras no caigan de noche.
+    - cron: '17 5 * * *'
+    - cron: '47 10 * * *'
+    - cron: '37 15 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: cumplidos
+jobs:
+  cumplidos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/cumplidos.mjs --probar
+      # Espera a que pasen los trayectos: tarda unas dos horas.
+      - run: node scripts/cumplidos.mjs 10 165
