@@ -41,11 +41,12 @@ export function tripResult(legs) {
   const changes = legs.slice(1).map((b, i) => {
     const a = legs[i];
     if (a.got.dep == null || b.got.dep == null) return null;
-    return b.dep + b.got.dep - (a.arr + (a.got.arr ?? a.got.dep)) - a.walk;
+    const left = b.dep + b.got.dep - (a.arr + (a.got.arr ?? a.got.guess ?? a.got.dep)) - a.walk;
+    return a.got.arr == null && left >= -4 && left <= 2 ? null : left; // sin verlo llegar, por poco no se puede decir
   });
   const fails = results.includes('no pasó') || results[0] === 'pasó antes' || changes.some((x) => x != null && x < -1);
   const last = legs.at(-1).got;
-  const result = fails ? 'falló' : results.includes('no se sabe') ? 'no se sabe' : (last.arr ?? last.dep) > LATE ? 'llegó tarde' : 'se cumplió';
+  const result = fails ? 'falló' : results.includes('no se sabe') || changes.includes(null) ? 'no se sabe' : (last.arr ?? last.dep) > LATE ? 'llegó tarde' : 'se cumplió';
   return { result, results, changes };
 }
 
@@ -58,6 +59,7 @@ function probar() {
     ['el primero tarda y se pierde el segundo', [leg(0, 10, { dep: 6, arr: 7 }), leg(14, 30, ok)], 'falló'],
     ['el segundo también va tarde y da tiempo', [leg(0, 10, { dep: 6, arr: 7 }), leg(14, 30, { dep: 7, arr: 7 })], 'llegó tarde'],
     ['andando no llega', [leg(0, 10, ok, 8), leg(14, 30, ok)], 'falló'],
+    ['sin verlo llegar y por poco', [leg(0, 10, { dep: 6, arr: null, guess: 3 }), leg(14, 30, ok, 3)], 'no se sabe'],
     ['por un minuto no se pierde', [leg(0, 10, ok, 5), leg(14, 30, ok)], 'se cumplió'],
     ['cancelado', [leg(0, 10, { dep: 0, cancelled: true })], 'falló'],
     ['no aparece y el directo daba la línea', [leg(0, 10, { dep: null, covered: true })], 'falló'],
@@ -111,7 +113,7 @@ async function choose(n, date) {
     if (metres(a, b) < FAR) continue;
     const now = valenciaNow();
     const [plan] = await planCombined(a, b, stops, NETS, { now });
-    if (!plan) { none++; continue; }
+    if (!plan) { none++; console.log(`Sin trayecto: de ${a.name} a ${b.name}`); continue; }
     const rides = plan.legs.filter((l) => l.mode !== 'walk');
     if (!rides.length || rides[0].dep > SOON || plan.arrive > LONG) continue;
     // Las horas se cuentan desde las 00:00 del día en que empieza la ejecución.
@@ -203,6 +205,7 @@ function settle(leg) {
   leg.got = {
     dep,
     arr: came(to) ? to.by : null,
+    guess: to?.by, // lo último que se anunció, aunque no se le viera llegar
     cancelled: leg.cancelled,
     // Una sola respuesta no basta. Si llegó a salir en el directo y se perdió de vista, tampoco se sabe.
     covered: !from && !to && !leg.maybe && !byRoad(leg.line) && leg.lines >= 10 && leg.lines >= leg.polls * 0.7,

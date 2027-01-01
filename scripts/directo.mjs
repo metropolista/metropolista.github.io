@@ -6,7 +6,7 @@
 import { bikesNear } from '../bicis.js';
 import { metrobusDepartures, sameLine, busesAt } from '../metrobus.js';
 import { fetchDepartures, fetchMetroLive, LIVE_API } from '../sources.js';
-import { addDays, departuresOfDay, json, mergeLive, setBase, tripsOf, valenciaNow } from '../timetable.js';
+import { addDays, departuresOfDay, destinationsOf, json, mergeLive, setBase, tripsOf, valenciaNow } from '../timetable.js';
 import { liveOf, trainsNow } from '../tren.js';
 
 const DOWN = 75;
@@ -54,6 +54,13 @@ async function board(name, stops, ask, sameDest) {
       if (d.plannedAt == null) loose++; else gaps.push(d.at - d.plannedAt);
     }
   }));
+  if (sameDest) { // un destino que esa línea no tiene: la app lo enseña aparte y el tren sale dos veces
+    const known = new Set();
+    for (const s of await json(`horarios/${stops[0].kind}/paradas.json`)) if (s[2].length) for (const d of await destinationsOf({ kind: stops[0].kind, id: s[0] })) known.add(`${d.line} a ${d.dest}`);
+    const odd = new Map();
+    for (const g of got) for (const k of new Set((g?.deps ?? []).map((d) => `${d.line} a ${d.dest}`))) if (!known.has(k)) odd.set(k, (odd.get(k) ?? 0) + 1);
+    for (const [k, n] of odd) console.log(`::warning::${name}: el directo anuncia «${k}» en ${n} paradas, y el horario no tiene ese destino`);
+  }
   console.log(`${name}: ${pct(empty, due)} paradas con servicio, sin nada en el directo`);
   if (due >= 8 && empty > due / 2) throw new Wrong(`${name}: el directo sale vacío en ${pct(empty, due)} paradas con servicio`);
   judge(name, gaps, loose);
