@@ -336,7 +336,7 @@ window.IDIOMA.texts = {
   "Menos de 15 años": "Menys de 15 anys",
   "Metro accesible": "Metro accessible",
   "Metro y bus": "Metro i bus",
-  "Metro y bus de València": "Metro i bus de València",
+  "Metro, tren y bus de València": "Metro, tren i bus de València",
   "Mi ubicación": "La meua ubicació",
   "Mis lugares": "Els meus llocs",
   "Mostrar accesibilidad": "Mostrar accessibilitat",
