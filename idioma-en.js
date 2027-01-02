@@ -436,7 +436,7 @@ window.IDIOMA.texts = {
   "Piezas de otros": "Third-party parts",
   "que dibuja los mapas:": "which draws the maps:",
   "licencia BSD de 3 cláusulas": "3-clause BSD licence",
-  "la letra del nombre, de Indestructible Type:": "the typeface of the name, by Indestructible Type:",
+  "la letra del nombre, de The Montserrat Project:": "the typeface of the name, by The Montserrat Project:",
   "Próxima: {}": "Next: {}",
   "Pulsa el botón de ubicación o escribe dónde estás.": "Tap the location button or type where you are.",
   "Punto elegido": "Chosen point",
