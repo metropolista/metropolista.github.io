@@ -91,13 +91,8 @@ p.onanimationend=(e)=>{if(e.target===p)p.remove()};document.body.append(p)}}catc
         <option value="leave">Salir a las…</option>
         <option value="arrive">Llegar antes de…</option>
       </select>
-      <select id="mode" class="quiet" aria-label="Medio de transporte">
-        <option value="both">Metro y bus</option>
-        <option value="rail">Metro y tren</option>
-        <option value="metro">Solo metro</option>
-        <option value="bus">Solo bus</option>
-        <option value="access">Metro accesible</option>
-      </select>
+      <button id="mode" class="quiet" type="button" aria-haspopup="menu" aria-expanded="false"></button>
+      <div id="modes" hidden></div>
       <input id="whenAt" type="datetime-local" aria-label="Día y hora" hidden>
     </div>
     <div class="field">

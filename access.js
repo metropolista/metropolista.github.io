@@ -6,6 +6,7 @@ import { metres } from './planner.js';
 import { tr } from './i18n.js';
 import { closeOutside } from './dialog.js';
 import { mapStyle } from './near.js';
+import { trainsNow } from './tren.js';
 
 const KINDS = {
   lift: tr`Ascensor`,
@@ -44,18 +45,48 @@ async function brokenLifts(id) {
   return lifts && lifts.filter((x) => x.id === id).map((x) => faultText(x.text));
 }
 
+const UNSURE = new Set(['69110']); // Gandia: accesible en el plano de Renfe de marzo de 2025, y no en su horario
+const flat = (s) => String(s ?? '').normalize('NFD').replace(/\(.*?\)|[^a-z0-9]/gi, '').toLowerCase();
+/** Lo que se sabe de Cercanías: { stations: código a [nombre, '1' | '2' | otro], list: trenes no accesibles y líneas, live: avisos de ahora, o null }. */
+async function trainAccess() {
+  const [stations, list, live] = await Promise.all([json('horarios/tren/paradas.json'), json('horarios/tren/adaptados.json'), trainsNow().then((x) => x.access ?? null, () => null)]);
+  return { stations: new Map(stations.map((s) => [s[0], [s[1], s[5]]])), list, live };
+}
+const noticesAt = (data, id) => data.live?.filter((x) => (x.stop ? x.stop === id : flat(x.name) === flat(data.stations.get(id)?.[0])));
+
 /**
- * Para «Metro accesible»: qué se sabe de las estaciones donde se sube, se baja o se cambia.
- * No descarta viajes ni los da por accesibles: dice lo que hay y pone al final los que tienen un ascensor averiado.
+ * Con «Accesible»: qué se sabe de las estaciones donde se sube, se baja o se cambia, y de los trenes.
+ * Devuelve { notes: viaje a lo que hay que decir, known: se han podido mirar las averías, plans }. `blocked`: Renfe dice que no es accesible.
+ * `partial`: no consta lo suficiente; van al final. Los que tienen un ascensor averiado, detrás de los que no.
  */
 export async function checkTrips(plans) {
-  const { all, lifts } = await loadDoors();
-  const ends = (p) => [...new Set(p.legs.filter((l) => l.mode === 'metro').flatMap((l) => [l.fromId ?? l.from, l.toId ?? l.to]))];
-  const notes = new Map(plans.map((p) => [p, {
-    broken: ends(p).filter((id) => lifts?.some((x) => x.id === id && /ascensor/i.test(x.text))),
-    ramp: ends(p).filter((id) => !['yes', 'tram'].includes(all[id]?.platform)),
-  }]));
-  return { notes, known: !!lifts, plans: [...plans].sort((a, b) => !!a.over - !!b.over || (notes.get(a).broken.length > 0) - (notes.get(b).broken.length > 0)) };
+  const uses = (mode) => plans.some((p) => p.legs.some((l) => l.mode === mode));
+  const [metro, train] = await Promise.all([uses('metro') ? loadDoors() : null, uses('tren') ? trainAccess() : null]);
+  const ends = (p, mode) => [...new Set(p.legs.filter((l) => l.mode === mode).flatMap((l) => [l.fromId ?? l.from, l.toId ?? l.to]))].map(String);
+  const notes = new Map(plans.map((p) => {
+    const n = {
+      nets: new Set(p.legs.map((l) => l.mode)),
+      broken: ends(p, 'metro').filter((id) => metro.lifts?.some((x) => x.id === id && /ascensor/i.test(x.text))),
+      ramp: ends(p, 'metro').filter((id) => !['yes', 'tram'].includes(metro.all[id]?.platform)),
+      closed: [], no: [], unsure: [], lifts: [], train: false,
+    };
+    for (const id of ends(p, 'tren')) {
+      const [name = id, wheels] = train.stations.get(id) ?? [];
+      const now = noticesAt(train, id) ?? [];
+      if (now.some((x) => x.closed)) n.closed.push(name);
+      if (wheels !== '1') (wheels === '2' && !UNSURE.has(id) ? n.no : n.unsure).push(name);
+      n.lifts.push(...now.filter((x) => !x.closed).map((x) => (x.toward ? tr`${name} (sentido ${x.toward})` : name)));
+    }
+    n.train = p.legs.some((l) => l.mode === 'tren' && train.list.no.includes(l.num));
+    n.blocked = n.closed.length > 0 || n.no.length > 0 || n.train;
+    n.partial = n.nets.has('amb') || n.unsure.length > 0;
+    return [p, n];
+  }));
+  const down = (p) => notes.get(p).broken.length + notes.get(p).lifts.length > 0;
+  return {
+    notes, known: !(metro && !metro.lifts) && !(train && !train.live),
+    plans: [...plans].sort((a, b) => !!a.over - !!b.over || notes.get(a).partial - notes.get(b).partial || down(a) - down(b)),
+  };
 }
 
 let table = null; // lo último leído: { all, lifts }
@@ -66,7 +97,7 @@ export async function loadDoors() {
   return table;
 }
 /**
- * Por dónde entrar o salir de una estación con «Metro accesible», viniendo de `near` o yendo hacia allí: { lat, lon, note }.
+ * Por dónde entrar o salir de una estación con «Accesible», viniendo de `near` o yendo hacia allí: { lat, lon, note }.
  * El ascensor antes que otro acceso adaptado, y el situado con seguridad antes que el dudoso. Si no consta, la propia estación, y se dice.
  * null si no es una estación de metro o si no hay nada que decir.
  */
@@ -144,18 +175,33 @@ export function createAccess({ el, btn, warn }) {
     tag.hidden = true;
     const box = el('details', 'card accessCard', el('summary', '', el('span', '', tr`Accesibilidad`), tag));
     if (s.kind === 'bus') {
-      box.append(el('p', '', tr`La EMT no publica si esta parada es accesible.`));
+      box.append(el('p', '', tr`Todos los autobuses tienen rampa, según la EMT.`), el('p', '', tr`Lo normal es que se pueda subir desde la acera, pero la EMT no confirma el acceso en cada parada.`));
       return [box];
     }
     if (s.kind === 'amb') {
-      box.append(el('p', '', tr`MetroBus no publica si esta parada es accesible.`));
+      box.append(el('p', '', tr`No consta si esta parada ni sus autobuses son accesibles.`));
       return [box];
     }
     if (s.kind === 'tren') {
-      json('horarios/tren/paradas.json').then((all) => {
-        const wheels = all.find(([id]) => id === s.id)?.[5];
-        box.append(el('p', '', wheels === '1' ? tr`Según Renfe, se puede viajar en silla de ruedas desde esta estación, al menos en algunos trenes.` : wheels === '2' ? tr`Según Renfe, no se puede viajar en silla de ruedas desde esta estación.` : tr`No hay datos de accesibilidad de esta estación.`));
-      }, () => box.append(el('p', '', tr`No se han podido cargar los datos de accesibilidad.`)));
+      trainAccess().then((data) => {
+        const now = noticesAt(data, s.id);
+        const closed = now?.some((x) => x.closed);
+        const lifts = now?.filter((x) => !x.closed) ?? [];
+        if (now?.length) { tag.hidden = false; tag.textContent = closed ? tr`Sin acceso` : lifts.length > 1 ? tr`${lifts.length} averías` : tr`Avería`; }
+        for (const t of [...(closed ? [tr`Ahora Renfe no garantiza el acceso a esta estación para personas con movilidad reducida.`] : []), ...lifts.map((x) => (x.toward ? tr`Ascensor averiado: sentido ${x.toward}, vía ${x.track}` : tr`Ascensor averiado`))]) {
+          const n = el('div', 'notice');
+          n.innerHTML = warn;
+          n.append(el('span', '', t));
+          box.append(n);
+        }
+        const wheels = data.stations.get(s.id)?.[1];
+        const all = String(s.lines ?? '').split(/,\s*/).filter(Boolean).every((l) => data.list.lines[l] === 'todos');
+        box.append(el('p', '', UNSURE.has(s.id) ? tr`Renfe da datos contradictorios: su plano la marca como accesible y su horario no.`
+          : wheels === '2' ? tr`Según Renfe, esta estación no es accesible.` : wheels !== '1' ? tr`No hay datos de accesibilidad de esta estación.`
+            : now?.length ? tr`En condiciones normales, Renfe da esta estación por accesible.` : tr`Según Renfe, esta estación es accesible.`));
+        if (wheels === '1' && !all) box.append(el('p', '', tr`No todos los trenes que paran aquí lo son.`));
+        if (!now) box.append(el('p', 'muted', tr`No se ha podido comprobar si hay ascensores averiados.`));
+      }).catch(() => box.append(el('p', '', tr`No se han podido cargar los datos de accesibilidad.`)));
       return [box];
     }
     Promise.all([json('accesos.json'), brokenLifts(s.id)]).then(([all, faults]) => {

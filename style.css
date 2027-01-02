@@ -328,7 +328,16 @@ button.here{flex:none;width:48px;padding:0;display:grid;place-items:center;borde
 /* Origen y destino juntos: la fila de en medio es baja, pero se puede tocar un poco por encima y por debajo de lo que se ve */
 .tripBar{margin:5px 0 3px}.detail .tripBar{margin:10px 0 8px}#trip .field label{margin-bottom:2px}#plans:empty{display:none}
 #swap{position:relative;min-height:0;height:30px;border-radius:8px;line-height:1}#swap::after{content:"";position:absolute;inset:-5px 0 -8px}
-.tripBar select{min-height:40px;margin:-5px 0}
+.tripBar select,#mode{min-height:40px;margin:-5px 0}
+.tripBar{position:relative}#mode{display:inline-flex;align-items:center;gap:5px;min-width:0}
+:is(#mode,#modes) svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#mode svg{color:var(--violet)}#mode .chev{width:14px;height:14px;color:inherit}
+#modes{position:absolute;right:0;top:calc(100% + 4px);z-index:20;width:min(270px,100%);padding:6px;border-radius:14px;background:var(--card);box-shadow:var(--lift),0 12px 34px #0008}#modes[hidden]{display:none}
+#modes button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left}#modes button:is(:hover,:focus-visible){background:var(--fill)}#modes [aria-checked=true]{font-weight:600}
+#modes span{display:inline-flex;align-items:center;gap:8px}#modes hr{border:0;border-top:1px solid var(--sep);margin:5px 8px}
+#modes i{box-sizing:border-box;width:20px;height:20px;flex:none;border:2px solid var(--muted)}#modes .dot{border-radius:50%}#modes [aria-checked=true] .dot{border:6px solid var(--violet)}
+#modes .box{border-radius:5px;display:grid;place-items:center}#modes .box svg{display:none;width:14px;height:14px;stroke:var(--card);stroke-width:3.5}#modes [aria-checked=true] .box{background:var(--violet);border-color:var(--violet)}#modes [aria-checked=true] .box svg{display:block}
+@media(max-width:400px){.tripBar{column-gap:4px}.tripBar :is(select,#mode){font-size:.9375rem}#mode{gap:4px;padding:0}#mode svg{width:16px;height:16px}#mode .chev{width:12px}}
+.blocked{display:grid;justify-items:start;gap:4px;margin:12px 0}.blocked p{margin:0}.blocked button{min-height:44px;padding:0;border:0;background:none;color:var(--more);text-decoration:underline}
 .walkLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 16px;margin-bottom:-8px}.walkLinks .maps{margin:0;padding:10px 0}.path .walkLinks{position:relative;z-index:1;margin:-10px 0 0;padding:0 4px}.path .walkLinks .maps{padding:10px 0}.path .walkLinks .exitBtn{display:block;width:auto;padding:0;font-size:.875rem}
 @media(max-width:350px){.walkLinks{column-gap:10px}.walkLinks .maps,.walkLinks .exitBtn{font-size:.9375rem}}
 .ask{margin:12px 0 0;padding:12px;border-radius:10px;background:var(--fill)}.ask .actions{margin-top:10px}.ask .actions button{flex:1;background:var(--card)}

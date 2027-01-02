@@ -22,7 +22,7 @@ const DATA = {
   'habituales-v1': list((u) => isObject(u) && isEnd(u.from) && isEnd(u.to)),
   'favoritas-v1': list(isStop),
   'lineas-v1': fields((v) => Array.isArray(v) && v.every((x) => typeof x === 'string')),
-  'viaje-v1': (x) => (isObject(x) && ['both', 'rail', 'metro', 'bus', 'access'].includes(x.mode) ? { mode: x.mode } : undefined), // el medio elegido, no el último viaje
+  'viaje-v1': (x) => (isObject(x) && ['both', 'rail', 'metro', 'bus', 'access'].includes(x.mode) ? { mode: x.mode, ...(x.access === true && { access: true }) } : undefined), // el medio elegido, no el último viaje
   tiempos: fields(Number.isFinite),
 };
 const PLAIN = { // estos se guardan tal cual, sin JSON

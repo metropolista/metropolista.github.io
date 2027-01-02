@@ -185,6 +185,12 @@ def convert(net, data, min_stops):
         shown = {i: f'{n} (Cercanías)' if n in metro else n for i, n in name.items()}
     dump(out / 'paradas.json', [[i, shown[i], sorted({l for t in s.values() for l, _, _ in t}, key=lambda l: (not l.isdigit(), l.zfill(4))),
                                  round(float(stop_rows[i]['stop_lat']), 6), round(float(stop_rows[i]['stop_lon']), 6), *([extra[i]] if extra else [])] for i, s in sorted(by_service.items())])
+    if net == 'tren':  # trenes que Renfe no da por accesibles, por su número, y cuántos lo son en cada línea: todos, algunos o ninguno
+        ok = collections.defaultdict(set)
+        for trip in calls:
+            ok[line[trips[trip]['route_id']]].add(trips[trip]['wheelchair_accessible'].strip() == '1')
+        dump(out / 'adaptados.json', {'no': sorted({train(t) for t in calls if trips[t]['wheelchair_accessible'].strip() != '1'}),
+                                      'lines': {l: 'todos' if x == {True} else 'algunos' if True in x else 'ninguno' for l, x in sorted(ok.items())}})
     tracks(out, {(line[trips[t]['route_id']], trips[t]['shape_id']) for t in calls if (trips[t].get('shape_id') or '').strip()}, rows('shapes.txt') if 'shapes.txt' in z.namelist() else ())
     journeys(out, kinds, calls, trips, line, name, net, limits)
     if net in ('metro', 'bus'):

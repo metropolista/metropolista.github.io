@@ -311,7 +311,7 @@ export function createFollow({ $, el, btn, badge, onChange, onward, nodesOf }) {
     const [kind, code] = nodes[j].key.split(':');
     const before = nodes[j - 1]?.edge;
     onward({
-      from: { kind, id: code }, to: target(), mode: mode ?? (trip.access ? 'access' : 'both'), via,
+      from: { kind, id: code }, to: target(), mode: mode ?? 'both', access: !!trip.access, via,
       wait: there ? 1 : // el que sale en este mismo minuto ya no cuenta
         Math.max(0, Math.ceil((est[j].arr - now) / MIN)),
       line: there ? nodes[j].edge.line : ['metro', 'tren'].includes(before?.mode) ? before.line : null, next: there ? nodes[j + 1].key : null,

@@ -76,8 +76,9 @@ const CHECKS = {
   emt: async () => board('EMT', await spread('bus', 30), (id) => fetchDepartures({ kind: 'bus', id }), false),
 
   async tren() {
-    const { trains, notices } = await again(trainsNow);
+    const { trains, notices, access } = await again(trainsNow);
     if (!notices) throw new Wrong('Cercanías: los avisos han cambiado de formato');
+    if (!access) throw new Wrong('Cercanías: no se pueden leer las averías de ascensor');
     const { date, minute } = valenciaNow();
     const known = new Map(); // tren: [paradas, salida, minutos]
     let running = 0;

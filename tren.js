@@ -4,15 +4,15 @@ import { addDays, hhmm, tripsOf, valenciaNow } from './timetable.js';
 
 const KEEP = 15000; // ms: varias paradas y búsquedas a la vez comparten la respuesta
 let last = null; // { at, p }
-/** { trains: Map de «número|día» a lo que se sabe del tren, notices }. Falla si no hay directo. */
+/** { trains: Map de «número|día» a lo que se sabe del tren, notices, access: averías de ascensor y estaciones sin acceso (api/tren.mjs) }. Falla si no hay directo. */
 export function trainsNow() {
   if (!(last?.at > Date.now() - KEEP)) {
     const p = (async () => {
       if (!LIVE_API) throw new Error('Sin directo');
       const r = await fetch(`${LIVE_API}/api/tren`, { signal: AbortSignal.timeout(10000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const { trains, notices } = await r.json();
-      return { trains: new Map(trains.map((t) => [`${t.num}|${t.date}`, t])), notices };
+      const { trains, notices, access } = await r.json();
+      return { trains: new Map(trains.map((t) => [`${t.num}|${t.date}`, t])), notices, access };
     })();
     last = { at: Date.now(), p };
     p.catch(() => { if (last?.p === p) last = null; });

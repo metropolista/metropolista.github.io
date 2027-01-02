@@ -49,6 +49,27 @@ export function parseNotices(alerts, now = Date.now() / 1000) {
   });
 }
 
+/**
+ * [{ stop, name, closed, toward, track }]: ascensores averiados y, con `closed`, estaciones a las que Renfe no garantiza el acceso.
+ * A veces solo da la línea: entonces `stop` va vacío y queda el nombre. Siguen valiendo por antiguos que sean, hasta que Renfe los quita.
+ */
+export function parseAccess(alerts, now = Date.now() / 1000) {
+  if (!Array.isArray(alerts?.entity)) throw new Error('Formato desconocido');
+  return alerts.entity.flatMap(({ alert: a }) => {
+    const ids = a?.informedEntity ?? [];
+    const stop = ids.map((x) => String(x.stopId ?? '')).find((s) => /^6[4-9]\d{3}$/.test(s)) ?? '';
+    if (!stop && !ids.some((x) => x.routeId?.startsWith(CORE))) return [];
+    if ((a.activePeriod ?? []).length && !a.activePeriod.some((p) => Number(p.start ?? 0) <= now && Number(p.end ?? Infinity) >= now)) return [];
+    const text = String(a.descriptionText?.translation?.[0]?.text ?? '').replace(/\s+/g, ' ');
+    const closed = /no garantiza (?:la )?accesibilidad|no es accesible|estación inaccesible/i.test(text);
+    if (!closed && !(/ascensor/i.test(text) && /fuera de servicio|averiad|avería/i.test(text))) return [];
+    const name = text.match(/estación de (.+?)(?: para |,| se encuentra| no es )/i)?.[1].trim() ?? '';
+    if (!stop && !name) return [];
+    const [, toward = '', track = ''] = text.match(/sentido (.+?) de vías? ([\d-]+)/i) ?? [];
+    return [{ stop, name, closed, toward, track }];
+  });
+}
+
 const ask = async (name) => {
   const r = await fetch(`${SOURCE}/${name}.json`, { signal: AbortSignal.timeout(8000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -64,9 +85,11 @@ export default async function handler(req, res) {
     const trains = parseTrains(updates.value, positions.value);
     let notices = null;
     try { notices = parseNotices(alerts.value); } catch (e) { console.error(alerts.reason ?? e); }
+    let access = null;
+    try { access = parseAccess(alerts.value); } catch { /* ya se ha anotado arriba */ }
     // Compartido entre visitas: como mucho una consulta cada 20 segundos, lo que tarda Renfe en cambiarlo.
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=20');
-    return res.status(200).json({ trains, notices });
+    return res.status(200).json({ trains, notices, access });
   } catch (e) {
     console.error(e);
     res.setHeader('Cache-Control', 'no-store');

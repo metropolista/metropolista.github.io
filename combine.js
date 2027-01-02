@@ -401,6 +401,7 @@ export async function planCombined(from, to, stops, nets = ['metro', 'bus'], { n
       legs.push({
         mode: x.r.net, line: x.r.line, dest: x.r.dest, fromName: name(a), toName: name(b), fromId: a.split(':')[1], toId: b.split(':')[1], dep: dep - minute, time: hhmm(dep),
         live: !!x.trip.live || (!i && late != null), late: x.trip.late ?? (i ? 0 : late ?? 0), min: Math.max(1, leaves(x) - boards(x)), stops: x.to - x.from, same: follows, stopId: isBus(x.r.net) ? a.split(':')[1] : undefined,
+        ...(x.trip.num && { num: x.trip.num }), // para saber si ese tren es accesible
         ...(x.r.net === 'amb' && { guess: guessOf(guess, x.r.line, addDays(date, Math.floor(dep / 1440))) }),
         ...(x.trip.platform?.stop === a.split(':')[1] && { platform: x.trip.platform.name }),
       });

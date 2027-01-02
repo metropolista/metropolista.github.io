@@ -21,7 +21,7 @@ export const visible = (s) => on[s.kind] !== false;
 export const isBus = (kind) => kind === 'bus' || kind === 'amb';
 
 const MODES = { both: ['metro', 'bus', 'amb', 'tren'], rail: ['metro', 'tren'], bus: ['bus', 'amb'] };
-/** Redes de cada medio del desplegable. «Metro accesible» es solo metro. */
+/** Redes de cada medio del menú. */
 export const netsOf = (mode) => (MODES[mode] ?? ['metro']).filter((kind) => on[kind] !== false);
 /** Los tramos de Cercanías que se hacen en autobús se llaman «C3 bus» (scripts/horarios.py). */
 export const byRoad = (line) => / bus$/.test(line);
