@@ -64,7 +64,8 @@ ask.amb = async () => []; // MetroBus solo publica sus avisos en PDF
 const same = (a, b) => [a, b].map((s) => String(s).normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()).reduce((x, y) => x.includes(y) || y.includes(x));
 /** Un aviso de accesibilidad de una estación solo interesa a quien pasa por ella. */
 const elsewhere = (a, names) => !!a.station && !names.some((n) => n && same(n, a.station));
-const lineOf = (l) => (byRoad(l) ? l.slice(0, -4) : l);
+/** Número de una línea tal como sale en los avisos. */
+export const lineOf = (l) => (byRoad(l) ? l.slice(0, -4) : l);
 function load(kind) {
   if (!(kept.get(kind)?.until > Date.now())) {
     const p = ask[kind]();
@@ -93,7 +94,7 @@ export async function alertsFor(stop, now = valenciaNow()) {
     const here = stop.kind === 'bus' && new RegExp(`(^|\\D)${stop.id}(\\D|$)`).test(a.all) && /suprimid|fuera de servicio/i.test(a.all);
     if (!lines.length || elsewhere(a, [stop.name])) return [];
     // Las obras sin fecha de fin duran meses: solo interesan si nombran la parada.
-    return a.now || a.to || here ? [{ ...a, lines, here }] : [];
+    return a.now || a.to || here ? [{ ...a, lines, here, every: !a.lines.length }] : [];
   }).sort((a, b) => b.here - a.here);
 }
 export function when(a) {
@@ -134,7 +135,7 @@ export async function alertsForPlan(plan, at = valenciaNow(), later = false) {
     const here = shut && ends.some((id) => new RegExp(`(^|\\D)${id}(\\D|$)`).test(a.all));
     // Una parada suprimida en la que ni se sube ni se baja no cambia el viaje, si se sabe cuál es.
     if (shut && !here && ends.length && /parada \d{2,4}\b/i.test(a.all)) return [];
-    return a.now || a.to || here ? [{ ...a, lines, here }] : [];
+    return a.now || a.to || here ? [{ ...a, lines, here, every: !a.lines.length }] : [];
   }).sort((a, b) => b.here - a.here);
 }
 

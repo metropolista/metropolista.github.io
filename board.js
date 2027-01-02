@@ -190,6 +190,7 @@ export async function timetableBoard(stop, rows, badge, getLive, choice) {
     return b;
   };
   function drawBar() {
+    choice.look?.(saved && !everything ? [...saved] : null);
     bar.hidden = !only && !saved;
     pick.classList.toggle('on', !!saved);
     if (only) bar.replaceChildren(badge(stop.kind, only.line), el('strong', '', only.dest), small('✕', () => { only = null; refilter(); }, saved ? tr`Volver a mis líneas` : tr`Ver todas las líneas`));

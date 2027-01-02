@@ -9,7 +9,7 @@ import { findAddress, parseAddress, placeSearch, toPlace, whereAmI } from './pla
 import { createNear } from './near.js';
 import { addVoice } from './voz.js';
 import { buildNodes, createFollow } from './follow.js';
-import { alertsFor, alertsForPlan, specialDays, when as alertWhen } from './alerts.js';
+import { alertsFor, alertsForPlan, lineOf, specialDays, when as alertWhen } from './alerts.js';
 import { checkTrips, createAccess } from './access.js';
 import { openOrder } from './order.js';
 import { openVia } from './transbordo.js';
@@ -129,7 +129,7 @@ const saveFavs = () => store(FAV_KEY, favs);
 $('#settings').onclick = () => openSettings({ update: updateApp, trips: usuals.length && stops.length ? openUsuals : null });
 
 /* Salidas */
-function board(stop, limit, corner) {
+function board(stop, limit, corner, look) {
   const list = el('div');
   const status = el('div', 'muted', tr`Cargando…`);
   const b = { stop, limit, list, status, busy: false };
@@ -137,7 +137,7 @@ function board(stop, limit, corner) {
   const box = el('div', '', list, status);
   b.busy = true;
   const live = stop.kind === 'bus' ? () => fetchDepartures(stop) : stop.kind === 'tren' ? () => trainDepartures(stop.id) : stop.kind === 'amb' ? () => metrobusDepartures(stop.id) : LIVE_API ? () => fetchMetroLive(stop.id) : null;
-  timetableBoard(stop, limit, badge, live, { get: () => lines[key(stop)], set: (list) => { if (list) lines[key(stop)] = list; else delete lines[key(stop)]; store(LINES_KEY, lines); } }).catch(() => null).then((t) => {
+  timetableBoard(stop, limit, badge, live, { get: () => lines[key(stop)], set: (list) => { if (list) lines[key(stop)] = list; else delete lines[key(stop)]; store(LINES_KEY, lines); }, look }).catch(() => null).then((t) => {
     b.busy = false;
     if (!boards.includes(b)) return;
     if (!t) { refreshBoards(); return; } // sin horario por fechas: solo las próximas salidas
@@ -174,23 +174,40 @@ async function refreshBoards() {
 
 const WARN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4L2.8 20h18.4zM12 10v4.5M12 17.2v.3"/></svg>';
 const accessCard = createAccess({ el, btn, warn: WARN });
-/** Una línea por aviso que afecte a la parada; nada si no hay. */
+/**
+ * Un recuadro por aviso que afecte a la parada; nada si no hay. Con líneas elegidas en ella, los avisos que solo tocan a las demás
+ * no salen (`other`) mientras no se pulse «Ver todas»; los de la parada o de toda la red interesan siempre.
+ */
 function notices(s) {
   const box = el('div', 'notices');
-  alertsFor(s).then((list) => box.append(...list.map((a) => notice(a, a.here ? tr`Aviso sobre esta parada` : alertWhen(a) || tr`Aviso`))), () => {}); // sin respuesta no se dice nada: los horarios siguen valiendo
-  return box;
+  let list = [];
+  let seen = null; // «línea|destino» a la vista, o null si son todas
+  const mark = () => {
+    const own = seen && new Set(seen.map((x) => lineOf(x.split('|')[0])));
+    [...box.children].forEach((b, i) => b.classList.toggle('other', !!own && !list[i].here && !list[i].every && !list[i].lines.some((l) => own.has(l))));
+  };
+  alertsFor(s).then((found) => { list = found; box.append(...list.map((a) => notice(a, a.here ? tr`Aviso sobre esta parada` : alertWhen(a) || tr`Aviso`))); mark(); }, () => {}); // sin respuesta no se dice nada: los horarios siguen valiendo
+  return { box, look: (ids) => { seen = ids; mark(); } };
 }
+const SIGNS = 4; // líneas que se dibujan en un aviso; las demás se cuentan y salen al tocarlo
+/** Aviso con las líneas a las que afecta delante del texto, para no tener que tocarlo. */
 function notice(a, label) {
   const b = btn('', () => openNotice(a), 'notice');
   b.innerHTML = WARN;
-  b.append(el('span', '', el('strong', '', label), ` · ${a.title}`));
+  const cut = a.lines.length > SIGNS + 1 ? SIGNS : SIGNS + 1;
+  const signs = a.every ? [] : a.lines.slice(0, cut).map((l) => badge(a.kind, l));
+  if (!a.every && a.lines.length > cut) signs.push(el('strong', '', `+${a.lines.length - cut}`));
+  const text = a.every ? `${tr`Todas las líneas`} · ${label}` : label;
+  b.append(el('span', '', signs.length ? el('span', 'signs', ...signs) : null, el('strong', '', text), ` · ${a.title}`));
+  const which = a.lines.length > 1 ? tr`Aviso en las líneas ${new Intl.ListFormat(locale).format(a.lines)}` : tr`Aviso en la línea ${a.lines[0]}`;
+  b.setAttribute('aria-label', `${a.every ? text : `${which}. ${label}`}. ${a.title}`);
   return b;
 }
 const SHOWN = 2; // avisos que caben en una tarjeta; el resto, al tocar
 /** Avisos que tocan a un viaje, en `box`. Devuelve cuántos hay; sin respuesta no se dice nada. */
 async function planNotices(box, p, at, later) {
   const list = await alertsForPlan(p, at, later).catch(() => []);
-  const label = (a) => (a.here ? tr`Aviso sobre tu parada` : a.lines.length > 1 ? tr`Aviso en las líneas ${new Intl.ListFormat(locale).format(a.lines)}` : tr`Aviso en la línea ${a.lines[0]}`);
+  const label = (a) => (a.here ? tr`Aviso sobre tu parada` : alertWhen(a) || tr`Aviso`);
   const all = list.map((a) => notice(a, label(a)));
   const rest = all.splice(list.length > SHOWN + 1 ? SHOWN : SHOWN + 1);
   const more = rest.length ? btn(tr`Ver ${rest.length} avisos más`, () => more.replaceWith(...rest), 'moreNotices') : null;
@@ -366,7 +383,9 @@ function usualRow(r, run) {
       mark.innerHTML = WARN;
       mark.setAttribute('role', 'img');
       mark.setAttribute('aria-label', tr`Con avisos`);
-      lines.prepend(mark);
+      // Delante de la primera línea afectada.
+      const i = rides.findIndex((l) => list.some((a) => a.kind === l.mode && lineOf(String(l.line)).split('/').some((x) => a.lines.includes(x))));
+      lines.insertBefore(mark, lines.children[Math.max(0, i)]);
     }, () => {});
     time.className = 'usualTime';
     const { walk, m, time: at } = exit(p);
@@ -617,7 +636,8 @@ function renderHome() {
     title.append(el('h2', '', s.name), el('div', 'muted', describe(s)));
     title.oncontextmenu = (e) => { e.preventDefault(); if (!document.querySelector('dialog[open]')) cardMenu(s); }; // mantener pulsado
     const corner = el('div', 'corner', btn('⋯', () => cardMenu(s), 'dots', tr`Opciones de ${s.name}`));
-    return el('article', 'card', el('div', 'top', title, corner), notices(s), board(s, 4, corner));
+    const warnings = notices(s);
+    return el('article', 'card', el('div', 'top', title, corner), warnings.box, board(s, 4, corner, warnings.look));
   });
   const undo = removed && !isFav(removed.s) && el('div', 'card undo', el('span', '', tr`Has quitado ${removed.s.name}.`),
     btn(tr`Deshacer`, () => { favs.splice(removed.i, 0, removed.s); removed = null; saveFavs(); redraw(); }));
@@ -643,10 +663,11 @@ function renderStop(kind, id) {
     fav.textContent = isFav(s) ? tr`Quitar de favoritas` : tr`Añadir a favoritas`;
   });
   const corner = el('div', 'corner');
+  const warnings = notices(s);
   box.replaceChildren(
     el('div', 'subHead', el('div', '', el('h2', '', s.name), el('div', 'muted', describe(s))), closeStop()),
     el('div', 'actions stopActions', btn(tr`Salir de aquí`, go('from'), 'main'), btn(tr`Ir aquí`, go('to')), fav),
-    el('article', 'card', el('div', 'top', el('div', 'muted', tr`Salidas`), corner), notices(s), board(s, 7, corner)),
+    el('article', 'card', el('div', 'top', el('div', 'muted', tr`Salidas`), corner), warnings.box, board(s, 7, corner, warnings.look)),
     ...accessCard(s),
   );
 }
