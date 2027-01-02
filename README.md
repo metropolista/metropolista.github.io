@@ -24,7 +24,7 @@ Próximas salidas de Metrovalencia, de la EMT, de MetroBus y de Cercanías Valè
 - Trayecto en marcha (`follow.js`): usa la ubicación si es precisa (100 m o menos); si no, estima con el horario y lo avisa.
 - Bicis de Valenbisi (`bicis.js`): bicis y huecos por estación, de los datos abiertos del Ajuntament de València. Se piden enteros y las estaciones cercanas se calculan en el móvil.
 - Mapa de "Cerca de mí" (`near.js`): teselas de OpenFreeMap con MapLibre GL, incluido en `vendor/maplibre/` y cargado solo al abrir el mapa.
-- Letra del nombre: Righteous, incluida en `vendor/righteous/` con su licencia (SIL OFL). Solo se usa en la cabecera y la portada.
+- Letra del nombre: Jost, incluida en `vendor/jost/` con su licencia (SIL OFL). Solo se usa en la cabecera y la portada.
 - Claves y datos personales (`scripts/revisar.py`): se buscan antes de cada push (`git config core.hooksPath .githooks`), otra vez en GitHub y antes de publicar los horarios de cada noche. Si aparece algo, no se sube.
 
 Las favoritas y los lugares con nombre (`lugares.js`, cinco como mucho) se guardan solo en cada dispositivo. La copia de seguridad de los ajustes (`copia.js`) los pone en un archivo que solo maneja la persona; un ajuste nuevo que se guarde en el móvil se añade a su lista. Para probarla: `python3 -m http.server` y abrir `http://localhost:8000`.
@@ -40,6 +40,6 @@ Las favoritas y los lugares con nombre (`lugares.js`, cinco como mucho) se guard
 - El nombre «Metropolista» ni el logo (`icon*.svg`, `apple-touch-icon.png` y el de la cabecera): todos los derechos reservados. Una versión derivada necesita otro nombre y otro logo.
 - Los datos de `horarios/` y `network.js`: de Metrovalencia (FGV) y, los de la EMT, del Ajuntament de València – Dades Obertes (CC BY 4.0). Los de Cercanías, de Renfe Operadora (CC BY 4.0), filtrados y adaptados. Los de MetroBus, de la Autoritat de Transport Metropolità de València, sin licencia escrita.
 - `accesos.json` y `salidas.json`: sacados de OpenStreetMap, © sus colaboradores, con licencia [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
-- `vendor/`: MapLibre GL JS (BSD de 3 cláusulas) y Righteous (SIL OFL 1.1), cada uno con su licencia al lado.
+- `vendor/`: MapLibre GL JS (BSD de 3 cláusulas) y Jost (SIL OFL 1.1), cada uno con su licencia al lado.
 
 Lo mismo, explicado para quien usa la app, en `licencia.html`. Si se añade una fuente, una librería o una letra, apúntala en los dos sitios.

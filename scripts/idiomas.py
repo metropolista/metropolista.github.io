@@ -53,7 +53,7 @@ class Page(html.parser.HTMLParser):
 
 
 SAME = {'Metropolista', 'CartoCiudad', 'OpenFreeMap', 'OpenMapTiles', 'OpenStreetMap', ', ©', 'github.com/metropolista/metropolista.github.io', 'Ajuntament de València – Dades Obertes', 'CC BY 4.0', 'scne.es', 'Metrovalencia',
-        ', © Ferrocarrils de la Generalitat Valenciana.', 'EMT València', 'Photon', 'ODbL', 'MapLibre GL JS,', 'Righteous,', 'SIL Open Font License 1.1',
+        ', © Ferrocarrils de la Generalitat Valenciana.', 'EMT València', 'Photon', 'ODbL', 'MapLibre GL JS,', 'Jost,', 'SIL Open Font License 1.1',
         'Abriendo…'}  # esta, de privado.html, que no es de la app
 used = set()
 for f in ROOT.glob('*.js'):
